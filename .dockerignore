@@ -1,0 +1,11 @@
+node_modules
+build
+uploads
+.git
+c-core/os_core
+c-core/scheduler
+c-core/counter
+c-core/sem_demo
+c-core/deadlock
+c-core/pipe_demo
+c-core/shm_demo

@@ -1,0 +1,19 @@
+node_modules/
+build/
+uploads/
+c-core/os_core
+c-core/scheduler
+c-core/counter
+c-core/sem_demo
+c-core/deadlock
+c-core/pipe_demo
+c-core/shm_demo
+
+# Local credentials, editor files, and OS metadata
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+Thumbs.db
+.vscode/

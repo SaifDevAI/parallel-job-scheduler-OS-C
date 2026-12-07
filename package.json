@@ -1,0 +1,21 @@
+{
+  "name": "os-lab-jobs",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "install": "node -e \"console.log('Run npm run build on Linux')\"",
+    "build": "node-gyp rebuild",
+    "test:c": "sh test/core.sh",
+    "start": "node server/index.js",
+    "test": "node test/test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^2.0.2",
+    "sharp": "^0.34.5",
+    "node-addon-api": "^8.5.0"
+  },
+  "devDependencies": {
+    "node-gyp": "^11.5.0"
+  }
+}
