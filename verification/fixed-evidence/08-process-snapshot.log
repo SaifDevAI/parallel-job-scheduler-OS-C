@@ -1,0 +1,25 @@
+  PID  PPID STAT COMMAND
+    1     0 Ss   sleep infinity
+   14     0 Ss   sh -c cd /audit-src && node verification/run.cjs > /evidence/runner.log 2>&1
+   20    14 Sl   node verification/run.cjs
+  261    20 Sl   npm start
+  272   261 S    sh -c node server/index.js
+  273   272 Sl   node server/index.js
+  284   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  285   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  287   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  295   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  301   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  304   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  308   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  316   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  318   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  325   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  338   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  343   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  981    20 S    sh -lc ps -eo pid,ppid,stat,args; ipcs -m
+  985   981 R    ps -eo pid,ppid,stat,args
+
+------ Shared Memory Segments --------
+key        shmid      owner      perms      bytes      nattch     status      
+

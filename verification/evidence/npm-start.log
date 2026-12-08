@@ -1,0 +1,5 @@
+
+> os-lab-jobs@1.0.0 start
+> node server/index.js
+
+Dashboard: http://localhost:3000

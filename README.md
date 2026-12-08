@@ -13,7 +13,7 @@ The web interface handles uploads and results. The C core handles text counting,
 - **Image compression:** JPG/PNG processing with Sharp, configurable quality, size comparison, and a downloadable result.
 - **Real Round Robin dispatch:** text jobs receive up to two chunks per turn; unfinished jobs return to the queue. Images run non-preemptively.
 - **Worker processes:** Node Cluster starts one worker per CPU core and replaces a worker if it exits.
-- **C thread pool:** chunk work uses pthreads, a mutex-protected task queue, and semaphore signalling.
+- **C thread pool:** each chunk uses a scoped pthread pool with a mutex-protected task queue and checked semaphore waits; all workers join before its result is returned.
 - **OS experiments:** mutex counter, binary/counting/signalling semaphores, deadlock detection, pipes, and System V shared memory.
 - **Live dashboard:** worker PIDs, job states, chunk progress, dispatch history, and FCFS/SJF/RR tables. Plain HTML, CSS, and JavaScript.
 
@@ -130,6 +130,8 @@ flowchart LR
 
 There is **one active scheduling turn** globally, making RR order easy to observe. Within a text turn, up to two chunks execute in parallel. Workers are selected across turns; the app does not run every queued job simultaneously.
 
+The server uses `core.schedule.async()` and `core.detectDeadlock.async()` for scheduling and resource detection. Their C algorithms execute in `Napi::AsyncWorker`; comparisons are cached per released batch. The synchronous `schedule()` / `detectDeadlock()` helpers retain their existing lab/test contracts and block their caller, so application code should use the asynchronous variants.
+
 The addon is `build/Release/os_core.node`. C reads each chunk’s Buffer pointer with `napi_get_buffer_info`; no JSON/string conversion is used at that boundary. Cluster IPC still transports buffers between separate processes, so “zero-copy” describes the **worker-to-addon boundary**, not the entire upload pipeline.
 
 `c-core/bridge.cc` is the small C++ adapter required by `node-addon-api`’s `Napi::AsyncWorker`. The OS algorithms and text processing remain in plain C.
@@ -179,6 +181,21 @@ for (const algorithm of ['FCFS', 'SJF', 'RR']) {
 // SJF 4
 // RR 7.25
 ```
+
+### Asynchronous server calls
+
+```javascript
+const core = require('./build/Release/os_core.node');
+const jobs = [6, 2, 4, 3].map(burst => ({ burst }));
+
+async function compare() {
+  const table = await core.schedule.async(jobs, 'RR', 2);
+  console.log(table.averageWT); // 7.25
+}
+compare().catch(console.error);
+```
+
+The numerical results are identical to the synchronous lab helper. The dashboard API, dispatcher, and comparisons use the asynchronous path. See [VERIFICATION_REPORT.md](VERIFICATION_REPORT.md) for before/after evidence.
 
 ### Detect a circular wait
 
@@ -250,7 +267,7 @@ The Docker build runs these checks too. Do not run acceptance tests against an a
 │   ├── scheduler.js         # Batch release, RR turns, comparisons, pacing
 │   └── jobs.js              # Chunk preparation, aggregation, Sharp
 ├── c-core/
-│   ├── os_core.c            # Text analysis and pthread task pool
+│   ├── os_core.c            # Text analysis and scoped, joined pthread pools
 │   ├── bridge.cc            # Thin N-API AsyncWorker adapter
 │   ├── scheduler.c          # FCFS, SJF, RR, waiting/turnaround calculations
 │   ├── counter.c            # Mutex race-condition demonstration

@@ -1,0 +1,32 @@
+
+> os-lab-jobs@1.0.0 test
+> node test/test.js
+
+C chunk pool joined: threads=1 words=5 chars=28
+unsafe=200 safe=200
+unsafe=200 safe=200
+unsafe=200 safe=200
+unsafe=200 safe=200
+unsafe=200 safe=200
+unsafe=200 safe=200
+unsafe=200 safe=200
+unsafe=200 safe=200
+unsafe=200 safe=200
+unsafe=200 safe=200
+parent thread received child thread result=42
+parent thread received child thread result=42
+parent thread received child thread result=42
+parent thread received child thread result=42
+parent thread received child thread result=42
+Deadlock detected
+No Deadlock possible
+C chunk pool joined: threads=2 words=30000 chars=195000
+C chunk pool joined: threads=2 words=5042 chars=32773
+C chunk pool joined: threads=2 words=5042 chars=32773
+C chunk pool joined: threads=2 words=5042 chars=32773
+C chunk pool joined: threads=2 words=5042 chars=32773
+C chunk pool joined: threads=2 words=5042 chars=32773
+C chunk pool joined: threads=2 words=4790 chars=31135
+PASS C counts, pool, mutex, semaphores, scheduling, deadlock, chunk boundaries
+PASS staging holds jobs, atomic release, paced turns, next-batch isolation, duplicate release guard
+PASS dashboard, API text counts, separate PIDs, image sizes/download, real RR, worker restart, invalid image

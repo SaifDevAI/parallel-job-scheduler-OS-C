@@ -1,0 +1,49 @@
+
+$ gcc -pthread -Dpthread_create=tracked_create -Dpthread_join=tracked_join -c c-core/os_core.c -o /evidence/probes/pool.o
+
+$ gcc -pthread verification/pool-probe.c /evidence/probes/pool.o -o /evidence/probes/pool-probe
+
+$ /evidence/probes/pool-probe
+C chunk pool joined: threads=1 words=2 chars=12
+ANALYZE RETURNED: rc=0 words=2 created=1 joined=1
+AFTER SHUTDOWN: created=1 joined=1
+
+$ gcc -pthread verification/sem-probe.c -o /evidence/probes/sem-probe
+
+$ /evidence/probes/sem-probe
+SEM INIT count=1 pshared=0
+SEM INIT count=3 pshared=0
+SEM INIT count=0 pshared=0
+READY POST producer result=42
+READY WAIT returned only after post
+parent thread received child thread result=42
+DESTROY after joins: 8/8
+DESTROY after joins: 8/8
+DESTROY after joins: 8/8
+BINARY FILE exact bytes=22 content=one writer
+one writer
+PROBE RUN 1: max_writers=1 max_printers=3 signal_consumed=1
+SEM INIT count=1 pshared=0
+SEM INIT count=3 pshared=0
+SEM INIT count=0 pshared=0
+READY POST producer result=42
+READY WAIT returned only after post
+parent thread received child thread result=42
+DESTROY after joins: 16/16
+DESTROY after joins: 16/16
+DESTROY after joins: 16/16
+BINARY FILE exact bytes=22 content=one writer
+one writer
+PROBE RUN 2: max_writers=1 max_printers=3 signal_consumed=1
+SEM INIT count=1 pshared=0
+SEM INIT count=3 pshared=0
+SEM INIT count=0 pshared=0
+READY POST producer result=42
+READY WAIT returned only after post
+parent thread received child thread result=42
+DESTROY after joins: 24/24
+DESTROY after joins: 24/24
+DESTROY after joins: 24/24
+BINARY FILE exact bytes=22 content=one writer
+one writer
+PROBE RUN 3: max_writers=1 max_printers=3 signal_consumed=1

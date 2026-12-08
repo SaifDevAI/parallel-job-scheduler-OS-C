@@ -1,0 +1,493 @@
+[
+  {
+    "name": "five native exports",
+    "pass": true,
+    "evidence": [
+      "analyzeChunk",
+      "detectDeadlock",
+      "mutexDemo",
+      "schedule",
+      "semaphoreDemo"
+    ]
+  },
+  {
+    "name": "mutex five runs",
+    "pass": true,
+    "evidence": [
+      {
+        "unsafe": 200,
+        "safe": 200
+      },
+      {
+        "unsafe": 200,
+        "safe": 200
+      },
+      {
+        "unsafe": 200,
+        "safe": 200
+      },
+      {
+        "unsafe": 200,
+        "safe": 200
+      },
+      {
+        "unsafe": 200,
+        "safe": 200
+      }
+    ]
+  },
+  {
+    "name": "semaphore three runs",
+    "pass": true,
+    "evidence": [
+      3,
+      3,
+      3
+    ]
+  },
+  {
+    "name": "Lab 9 hand-calculated schedules",
+    "pass": true,
+    "evidence": {
+      "FCFS": {
+        "firstTurn": 6,
+        "order": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "jobs": [
+          {
+            "id": 0,
+            "arrival": 0,
+            "burst": 6,
+            "waiting": 0,
+            "turnaround": 6
+          },
+          {
+            "id": 1,
+            "arrival": 0,
+            "burst": 2,
+            "waiting": 6,
+            "turnaround": 8
+          },
+          {
+            "id": 2,
+            "arrival": 0,
+            "burst": 4,
+            "waiting": 8,
+            "turnaround": 12
+          },
+          {
+            "id": 3,
+            "arrival": 0,
+            "burst": 3,
+            "waiting": 12,
+            "turnaround": 15
+          }
+        ],
+        "averageWT": 6.5
+      },
+      "SJF": {
+        "firstTurn": 2,
+        "order": [
+          1,
+          3,
+          2,
+          0
+        ],
+        "jobs": [
+          {
+            "id": 0,
+            "arrival": 0,
+            "burst": 6,
+            "waiting": 9,
+            "turnaround": 15
+          },
+          {
+            "id": 1,
+            "arrival": 0,
+            "burst": 2,
+            "waiting": 0,
+            "turnaround": 2
+          },
+          {
+            "id": 2,
+            "arrival": 0,
+            "burst": 4,
+            "waiting": 5,
+            "turnaround": 9
+          },
+          {
+            "id": 3,
+            "arrival": 0,
+            "burst": 3,
+            "waiting": 2,
+            "turnaround": 5
+          }
+        ],
+        "averageWT": 4
+      },
+      "RR": {
+        "firstTurn": 2,
+        "order": [
+          0,
+          1,
+          2,
+          3,
+          0,
+          2,
+          3,
+          0
+        ],
+        "jobs": [
+          {
+            "id": 0,
+            "arrival": 0,
+            "burst": 6,
+            "waiting": 9,
+            "turnaround": 15
+          },
+          {
+            "id": 1,
+            "arrival": 0,
+            "burst": 2,
+            "waiting": 2,
+            "turnaround": 4
+          },
+          {
+            "id": 2,
+            "arrival": 0,
+            "burst": 4,
+            "waiting": 8,
+            "turnaround": 12
+          },
+          {
+            "id": 3,
+            "arrival": 0,
+            "burst": 3,
+            "waiting": 10,
+            "turnaround": 13
+          }
+        ],
+        "averageWT": 7.25
+      }
+    }
+  },
+  {
+    "name": "deadlock input sensitivity",
+    "pass": true,
+    "evidence": {
+      "circular": {
+        "deadlocked": [
+          0,
+          1
+        ],
+        "message": "Deadlock detected"
+      },
+      "oneNumberChanged": {
+        "deadlocked": [],
+        "message": "No Deadlock possible"
+      },
+      "zeroAllocation": {
+        "deadlocked": [],
+        "message": "No Deadlock possible"
+      }
+    }
+  },
+  {
+    "name": "sample API, frequency, keyword and distinct worker PIDs",
+    "pass": true,
+    "evidence": {
+      "cores": 12,
+      "workers": [
+        {
+          "pid": 284,
+          "ready": true
+        },
+        {
+          "pid": 285,
+          "ready": true
+        },
+        {
+          "pid": 287,
+          "ready": true
+        },
+        {
+          "pid": 295,
+          "ready": true
+        },
+        {
+          "pid": 301,
+          "ready": true
+        },
+        {
+          "pid": 304,
+          "ready": true
+        },
+        {
+          "pid": 308,
+          "ready": true
+        },
+        {
+          "pid": 316,
+          "ready": true
+        },
+        {
+          "pid": 318,
+          "ready": true
+        },
+        {
+          "pid": 325,
+          "ready": true
+        },
+        {
+          "pid": 338,
+          "ready": true
+        },
+        {
+          "pid": 343,
+          "ready": true
+        }
+      ],
+      "pids": [
+        284,
+        285
+      ],
+      "counts": {
+        "words": 5,
+        "chars": 28,
+        "sentences": 2,
+        "paragraphs": 2,
+        "topWords": [
+          {
+            "word": "hello",
+            "count": 2
+          },
+          {
+            "word": "lab",
+            "count": 1
+          },
+          {
+            "word": "os",
+            "count": 1
+          },
+          {
+            "word": "world",
+            "count": 1
+          }
+        ],
+        "keyword": "hello",
+        "keywordCount": 2
+      }
+    }
+  },
+  {
+    "name": "image quality size and download",
+    "pass": true,
+    "evidence": {
+      "inputBytes": 3119,
+      "outputBytes": 3118,
+      "quality": 35,
+      "downloadStatus": 200,
+      "format": "jpeg"
+    }
+  },
+  {
+    "name": "exact five-turn mixed RR dispatch",
+    "pass": true,
+    "evidence": {
+      "labels": [
+        "J1",
+        "J2",
+        "J3",
+        "J1",
+        "J3"
+      ],
+      "history": [
+        {
+          "id": 4,
+          "batchId": 3,
+          "pid": 295,
+          "startChunk": 0,
+          "chunks": 2,
+          "startedAt": 1796703157971,
+          "phase": "complete",
+          "workFinishedAt": 1796703157976,
+          "finishedAt": 1796703157976
+        },
+        {
+          "id": 5,
+          "batchId": 3,
+          "pid": 301,
+          "startChunk": 0,
+          "chunks": 1,
+          "startedAt": 1796703157976,
+          "phase": "complete",
+          "workFinishedAt": 1796703157986,
+          "finishedAt": 1796703157986
+        },
+        {
+          "id": 6,
+          "batchId": 3,
+          "pid": 304,
+          "startChunk": 0,
+          "chunks": 2,
+          "startedAt": 1796703157987,
+          "phase": "complete",
+          "workFinishedAt": 1796703157993,
+          "finishedAt": 1796703157993
+        },
+        {
+          "id": 4,
+          "batchId": 3,
+          "pid": 308,
+          "startChunk": 2,
+          "chunks": 1,
+          "startedAt": 1796703157994,
+          "phase": "complete",
+          "workFinishedAt": 1796703157996,
+          "finishedAt": 1796703157996
+        },
+        {
+          "id": 6,
+          "batchId": 3,
+          "pid": 316,
+          "startChunk": 2,
+          "chunks": 1,
+          "startedAt": 1796703157996,
+          "phase": "complete",
+          "workFinishedAt": 1796703157998,
+          "finishedAt": 1796703157998
+        }
+      ]
+    }
+  },
+  {
+    "name": "whole file versus parallel chunks",
+    "pass": true,
+    "evidence": {
+      "bytes": 140000,
+      "chunks": 5,
+      "whole": {
+        "words": 20000,
+        "chars": 140000,
+        "sentences": 10000,
+        "paragraphs": 10000
+      },
+      "combined": {
+        "words": 20000,
+        "chars": 140000,
+        "sentences": 10000,
+        "paragraphs": 10000,
+        "topWords": [
+          {
+            "word": "hello",
+            "count": 10000
+          },
+          {
+            "word": "world",
+            "count": 10000
+          }
+        ],
+        "keyword": "hello",
+        "keywordCount": 10000
+      }
+    }
+  },
+  {
+    "name": "AsyncWorker event-loop responsiveness",
+    "pass": true,
+    "evidence": {
+      "words": 25000,
+      "elapsedMs": 1245,
+      "eventLoopTicks": 231
+    }
+  },
+  {
+    "name": "large HTTP job while dashboard responds",
+    "pass": true,
+    "evidence": {
+      "bytes": 408889,
+      "chunks": 1,
+      "latenciesMs": [
+        3,
+        4,
+        5,
+        5,
+        4,
+        5,
+        5,
+        5,
+        5,
+        3,
+        4,
+        3
+      ],
+      "statuses": [
+        "running",
+        "running",
+        "running",
+        "running",
+        "running",
+        "running",
+        "running",
+        "running",
+        "running",
+        "running",
+        "running",
+        "running"
+      ]
+    }
+  },
+  {
+    "name": "worker restart and subsequent job",
+    "pass": true,
+    "evidence": {
+      "killedPid": 284,
+      "pidsBefore": [
+        284,
+        285,
+        287,
+        295,
+        301,
+        304,
+        308,
+        316,
+        318,
+        325,
+        338,
+        343
+      ],
+      "pidsAfter": [
+        285,
+        287,
+        295,
+        301,
+        304,
+        308,
+        316,
+        318,
+        325,
+        338,
+        343,
+        1073
+      ],
+      "followingJob": {
+        "id": 8,
+        "status": "done",
+        "pid": 338
+      }
+    }
+  },
+  {
+    "name": "synchronous scheduling call timing",
+    "pass": true,
+    "evidence": {
+      "turns": 89600,
+      "synchronousMainThreadMs": 22,
+      "note": "schedule and detectDeadlock are synchronous N-API callbacks; only long counting/mutex/semaphore work uses AsyncWorker."
+    }
+  }
+]

@@ -1,0 +1,35 @@
+Signal robustness probes: source code is unchanged; producer posts are delayed 150ms by wrappers, and a real non-restarting signal interrupts the parent wait at 30ms.
+
+$ gcc -pthread verification/sem-signal-probe.c -o /evidence/probes/sem-signal
+In file included from verification/sem-signal-probe.c:16:
+verification/../c-core/sem_demo.c:1: warning: "_DEFAULT_SOURCE" redefined
+    1 | #define _DEFAULT_SOURCE
+      | 
+In file included from /usr/include/x86_64-linux-gnu/bits/libc-header-start.h:33,
+                 from /usr/include/stdio.h:27,
+                 from verification/sem-signal-probe.c:2:
+/usr/include/features.h:236: note: this is the location of the previous definition
+  236 | # define _DEFAULT_SOURCE        1
+      | 
+
+[exit 0]
+
+$ /evidence/probes/sem-signal
+REAL sem_wait: rc=-1 errno=4 (EINTR=4)
+PARENT_READ_BEFORE_POST=1
+parent thread received child thread result=42
+READY POST now occurring
+original_demo_max=3 ordering_violation_observed=1
+
+[exit 0]
+
+$ gcc -pthread verification/shm-signal-probe.c -o /evidence/probes/shm-signal
+
+[exit 0]
+
+$ /evidence/probes/shm-signal
+SHM REAL sem_wait: rc=-1 errno=4 (EINTR=4) semaphoreValue=0
+shared result words=4 parent=1063 child=1064
+SHM CHILD POST now occurring
+
+[exit 0]

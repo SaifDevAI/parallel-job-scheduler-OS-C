@@ -1,0 +1,2 @@
+-rwxr-xr-x 2 root root 89720 Dec  8 04:12 build/Release/os_core.node
+build/Release/os_core.node: ELF 64-bit LSB shared object, x86-64, version 1 (SYSV), dynamically linked, BuildID[sha1]=b77d50077d5b255c4a24b6728144e6508980185a, not stripped

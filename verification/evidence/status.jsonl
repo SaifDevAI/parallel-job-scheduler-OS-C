@@ -1,0 +1,12 @@
+{"step":1,"label":"environment","cmd":"sh","args":["-lc","node --version; npm --version; gcc --version; uname -a"],"code":0,"file":"/evidence/01-environment.log"}
+{"step":2,"label":"install","cmd":"npm","args":["install"],"code":0,"file":"/evidence/02-install.log"}
+{"step":3,"label":"build","cmd":"npm","args":["run","build"],"code":0,"file":"/evidence/03-build.log"}
+{"step":4,"label":"addon-file","cmd":"sh","args":["-lc","ls -l build/Release/os_core.node; file build/Release/os_core.node"],"code":0,"file":"/evidence/04-addon-file.log"}
+{"step":5,"label":"dashboard-http","cmd":"node","args":["-e","fetch('http://127.0.0.1:3000').then(async r=>{console.log('HTTP',r.status);console.log((await r.text()).slice(0,260));if(r.status!==200)process.exitCode=1})"],"code":0,"file":"/evidence/05-dashboard-http.log"}
+{"step":6,"label":"npm-test","cmd":"npm","args":["test"],"code":0,"file":"/evidence/06-npm-test.log"}
+{"step":7,"label":"c-demos","cmd":"sh","args":["-lc","npm run test:c"],"code":0,"file":"/evidence/07-c-demos.log"}
+{"step":8,"label":"process-snapshot","cmd":"sh","args":["-lc","ps -eo pid,ppid,stat,args; ipcs -m"],"code":0,"file":"/evidence/08-process-snapshot.log"}
+{"step":9,"label":"additional-checks","cmd":"node","args":["verification/checks.cjs"],"code":0,"file":"/evidence/09-additional-checks.log"}
+{"step":10,"label":"c-instrumentation","cmd":"sh","args":["verification/instrument.sh"],"code":0,"file":"/evidence/10-c-instrumentation.log"}
+{"step":11,"label":"source-evidence","cmd":"node","args":["verification/source.cjs"],"code":0,"file":"/evidence/11-source-evidence.log"}
+{"step":12,"label":"final-ipc-snapshot","cmd":"sh","args":["-lc","ps -eo pid,ppid,stat,args; ipcs -m"],"code":0,"file":"/evidence/12-final-ipc-snapshot.log"}

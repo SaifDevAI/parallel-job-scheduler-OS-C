@@ -1,0 +1,8 @@
+Browser http://localhost:3300: file chooser selected unchanged test/sample.txt; click Add to staged jobs; choose pace 0; click Release batch; inspect completed row and console errors.
+{
+  "message": "Job J9 staged. Release the batch when you are ready.",
+  "batch": "Batch 6: 1 jobs released together.",
+  "row": "sample.txt\nJ9 · TXT · BT 1\n\tdone\t#343\t\n5 words · 28 characters\n2 sentences · 2 paragraphs\nFrequent: hello (2), lab (1), os (1), world (1)",
+  "workerCount": "12",
+  "consoleErrors": []
+}

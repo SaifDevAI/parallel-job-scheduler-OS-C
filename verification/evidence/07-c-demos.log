@@ -1,0 +1,32 @@
+
+> os-lab-jobs@1.0.0 test:c
+> sh test/core.sh
+
+gcc -Wall -Wextra -std=c11 -pthread -DDEMO os_core.c -o os_core
+gcc -Wall -Wextra -std=c11 -pthread -DDEMO scheduler.c -o scheduler
+gcc -Wall -Wextra -std=c11 -pthread -DDEMO counter.c -o counter
+gcc -Wall -Wextra -std=c11 -pthread -DDEMO sem_demo.c -o sem_demo
+gcc -Wall -Wextra -std=c11 -pthread -DDEMO deadlock.c -o deadlock
+gcc -Wall -Wextra -std=c11 -pthread -D_DEFAULT_SOURCE pipe_demo.c -o pipe_demo
+gcc -Wall -Wextra -std=c11 -pthread -D_DEFAULT_SOURCE shm_demo.c -o shm_demo
+Running os_core
+C pool joined: all chunk work finished
+words=4 paragraphs=2
+Running scheduler
+P0 P1 P2 P3 average WT 6.50
+P1 P3 P2 P0 average WT 4.00
+P0 P1 P2 P3 P0 P2 P3 P0 average WT 7.25
+Running counter
+unsafe=200 safe=200
+Running sem_demo
+parent thread received child thread result=42
+max printers=3
+Running deadlock
+Deadlock detected
+No Deadlock possible
+Running pipe_demo
+child pid=823 parent=822
+parent pid=822 child=823
+pipe result words=4
+Running shm_demo
+shared result words=4 parent=824 child=825

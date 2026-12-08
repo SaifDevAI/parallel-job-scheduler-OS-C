@@ -1,0 +1,15 @@
+
+> os-lab-jobs@1.0.0 start
+> node server/index.js
+
+Dashboard: http://localhost:3000
+C chunk pool joined: threads=1 words=5 chars=28
+C chunk pool joined: threads=1 words=5 chars=28
+C chunk pool joined: threads=1 words=6554 chars=32772
+C chunk pool joined: threads=1 words=6554 chars=32772
+C chunk pool joined: threads=1 words=6554 chars=32772
+C chunk pool joined: threads=1 words=6554 chars=32772
+C chunk pool joined: threads=1 words=6554 chars=32772
+C chunk pool joined: threads=1 words=6554 chars=32772
+C chunk pool joined: threads=1 words=35000 chars=408889
+C chunk pool joined: threads=1 words=5 chars=28

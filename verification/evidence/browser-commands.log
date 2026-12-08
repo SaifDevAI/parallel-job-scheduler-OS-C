@@ -1,0 +1,11 @@
+Browser: isolated audit app at http://localhost:3300
+Commands: open file chooser for #file; select unchanged test/sample.txt; click Add to staged jobs; inspect staged J9; select #pace=2000; click Release batch; inspect final DOM row and browser error log.
+Exact final observed DOM output:
+{
+  "message": "Job J9 staged. Release the batch when you are ready.",
+  "batch": "Batch 6: 1 jobs released together.",
+  "turn": "Batch 6 complete. Stage and release another batch.",
+  "row": "sample.txt\nJ9 · TXT · BT 1\n\tdone\t#343\t\n5 words · 28 characters\n2 sentences · 2 paragraphs\nFrequent: hello (2), lab (1), os (1), world (1)",
+  "workerCount": "12",
+  "consoleErrors": []
+}

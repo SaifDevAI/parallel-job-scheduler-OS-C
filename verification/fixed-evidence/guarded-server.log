@@ -1,0 +1,4 @@
+Dashboard: http://localhost:3201
+C chunk pool joined: threads=1 words=5 chars=28
+C chunk pool joined: threads=1 words=5 chars=28
+Deadlock detected

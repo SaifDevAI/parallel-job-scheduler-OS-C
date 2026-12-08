@@ -1,0 +1,62 @@
+
+$ gcc -pthread verification/fixed-sem-signal.c -o /evidence/probes/fixed-sem-signal
+
+[exit 0]
+
+$ /evidence/probes/fixed-sem-signal
+REAL sem_wait: rc=-1 errno=4 (EINTR=4)
+REAL sem_wait: rc=-1 errno=4 (EINTR=4)
+REAL sem_wait: rc=-1 errno=4 (EINTR=4)
+REAL sem_wait: rc=-1 errno=4 (EINTR=4)
+READY POST now occurring
+REAL sem_wait: rc=0 errno=4 (EINTR=4)
+PARENT_READ_BEFORE_POST=0
+parent thread received child thread result=42
+original_demo_max=3 ordering_violation_observed=0
+FIXED SIGNAL: early=0 posted=1 legacy_fault_detector_exit=1
+
+[exit 0]
+
+$ gcc -pthread verification/shm-signal-probe.c -o /evidence/probes/fixed-shm-signal
+
+[exit 0]
+
+$ /evidence/probes/fixed-shm-signal
+SHM REAL sem_wait: rc=-1 errno=4 (EINTR=4) semaphoreValue=0
+SHM REAL sem_wait: rc=-1 errno=4 (EINTR=4) semaphoreValue=0
+SHM REAL sem_wait: rc=-1 errno=4 (EINTR=4) semaphoreValue=0
+SHM REAL sem_wait: rc=-1 errno=4 (EINTR=4) semaphoreValue=0
+SHM CHILD POST now occurring
+SHM REAL sem_wait: rc=0 errno=4 (EINTR=4) semaphoreValue=0
+shared result words=4 parent=1189 child=1190
+
+[exit 0]
+
+$ gcc -pthread -Dsem_wait=invalid_wait -c c-core/os_core.c -o /evidence/probes/invalid-pool.o
+
+[exit 0]
+
+$ gcc -pthread verification/invalid-wait.c /evidence/probes/invalid-pool.o -o /evidence/probes/invalid-pool
+
+[exit 0]
+
+$ /evidence/probes/invalid-pool
+INVALID WAIT: rc=-1 calls=1
+
+[exit 0]
+
+$ gcc -pthread verification/invalid-demo-wait.c -o /evidence/probes/invalid-demo
+
+[exit 0]
+
+$ /evidence/probes/invalid-demo
+INVALID DEMO WAIT: rc=-1 calls=8
+
+[exit 0]
+
+$ /evidence/probes/pool-probe
+C chunk pool joined: threads=1 words=2 chars=12
+ANALYZE RETURNED: rc=0 words=2 created=1 joined=1
+AFTER SHUTDOWN: created=1 joined=1
+
+[exit 0]

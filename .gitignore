@@ -17,3 +17,11 @@ c-core/shm_demo
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Keep audit evidence text, exclude generated probe executables
+!verification/evidence/*.log
+!verification/fixed-evidence/*.log
+verification/**/probes/
+verification/**/runner.log
+verification/host-check-error.log
+verification/**/server-npm.pid

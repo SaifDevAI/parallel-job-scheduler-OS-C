@@ -7,3 +7,5 @@ Makefile text eol=lf
 /test/sample.txt text eol=lf
 /test/scheduling/*.txt text eol=lf
 /test/scheduling/*.txt -whitespace
+/verification/evidence/** text eol=lf -whitespace
+/verification/fixed-evidence/** text eol=lf -whitespace

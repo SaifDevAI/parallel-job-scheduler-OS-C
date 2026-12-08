@@ -65,7 +65,7 @@ function renderMonitor(data) {
   const turn = data.batch.currentTurn;
   $('sidebar-status').textContent = data.workers.filter(worker => worker.ready).length + ' workers online';
   $('nav-job-count').textContent = data.jobs.filter(job => job.status !== 'done').length;
-  $('monitor-state').textContent = turn ? turn.phase === 'reviewing' ? 'DISPLAY HOLD' : 'PROCESSING' : data.batch.batchId ? 'COMPLETE' : 'STANDBY';
+  $('monitor-state').textContent = turn ? turn.phase === 'reviewing' ? 'DISPLAY HOLD' : 'PROCESSING' : data.batch.active ? 'QUEUED' : data.batch.batchId ? 'COMPLETE' : 'STANDBY';
   const jobs = data.jobs.filter(job => job.batchId === data.batch.batchId && job.status !== 'staged');
   const total = jobs.reduce((sum, job) => sum + job.totalChunks, 0);
   const completed = jobs.reduce((sum, job) => sum + job.processedChunks, 0);
@@ -165,7 +165,7 @@ function renderBatch(batch) {
   if (turn) {
     const range = (turn.startChunk + 1) + '–' + (turn.startChunk + turn.chunks);
     $('active-turn').textContent = 'Batch ' + batch.batchId + ' · J' + turn.id + ' · PID ' + turn.pid + ' · chunks ' + range + (turn.phase === 'reviewing' ? ' finished. Display hold before the next turn.' : ' processing…');
-  } else $('active-turn').textContent = batch.batchId ? 'Batch ' + batch.batchId + ' complete. Stage and release another batch.' : 'Stage a few jobs, then release your batch.';
+  } else $('active-turn').textContent = batch.active ? 'Batch ' + batch.batchId + ' queued. Waiting for a worker turn.' : batch.batchId ? 'Batch ' + batch.batchId + ' complete. Stage and release another batch.' : 'Stage a few jobs, then release your batch.';
 }
 $('release-batch').onclick = async () => {
   releasing = true; $('release-batch').disabled = true; $('pace').disabled = true;

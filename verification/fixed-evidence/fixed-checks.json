@@ -1,0 +1,44 @@
+[
+  {
+    "check": "interrupted semaphore wait",
+    "pass": true,
+    "output": "REAL sem_wait: rc=-1 errno=4 (EINTR=4)\nREAL sem_wait: rc=-1 errno=4 (EINTR=4)\nREAL sem_wait: rc=-1 errno=4 (EINTR=4)\nREAL sem_wait: rc=-1 errno=4 (EINTR=4)\nREADY POST now occurring\nREAL sem_wait: rc=0 errno=4 (EINTR=4)\nPARENT_READ_BEFORE_POST=0\nparent thread received child thread result=42\noriginal_demo_max=3 ordering_violation_observed=0\nFIXED SIGNAL: early=0 posted=1 legacy_fault_detector_exit=1\n"
+  },
+  {
+    "check": "interrupted shared-memory wait",
+    "pass": true,
+    "output": "SHM REAL sem_wait: rc=-1 errno=4 (EINTR=4) semaphoreValue=0\nSHM REAL sem_wait: rc=-1 errno=4 (EINTR=4) semaphoreValue=0\nSHM REAL sem_wait: rc=-1 errno=4 (EINTR=4) semaphoreValue=0\nSHM REAL sem_wait: rc=-1 errno=4 (EINTR=4) semaphoreValue=0\nSHM CHILD POST now occurring\nSHM REAL sem_wait: rc=0 errno=4 (EINTR=4) semaphoreValue=0\nshared result words=4 parent=1189 child=1190\n"
+  },
+  {
+    "check": "non-EINTR errors terminate without busy retry",
+    "pass": true
+  },
+  {
+    "check": "all pool workers joined before analyze returns",
+    "pass": true,
+    "output": "C chunk pool joined: threads=1 words=2 chars=12\nANALYZE RETURNED: rc=0 words=2 created=1 joined=1\nAFTER SHUTDOWN: created=1 joined=1\n"
+  },
+  {
+    "check": "async native paths preserve values and allow event-loop ticks",
+    "pass": true,
+    "turns": 89600,
+    "ticks": 13,
+    "elapsedMs": 34
+  },
+  {
+    "check": "server sync-path guard: dispatch, comparisons, scheduling and deadlock",
+    "pass": true,
+    "pids": [
+      1232,
+      1233
+    ],
+    "dashboardLatenciesMs": [
+      10,
+      6,
+      16,
+      3,
+      3,
+      3
+    ]
+  }
+]

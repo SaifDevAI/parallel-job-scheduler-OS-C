@@ -6,16 +6,17 @@ const history = [];
 const workers = new Map();
 let active = false, cursor = 0, batchId = 0, paceMs = 1000, stopping = false;
 let currentTurn = null;
+let planning = false, comparisonCache = null;
 function state() {
-  return { active, batchId, paceMs, currentTurn,
+  return { active: active || planning || queue.ready.length > 0, batchId, paceMs, currentTurn,
     stagedCount: queue.jobs.filter(job => job.status === 'staged').length };
 }
 function release(pace = 1000) {
   if (![0, 1000, 2000].includes(pace)) throw new Error('Choose instant, 1 second, or 2 second pacing');
-  if (active || queue.ready.length) throw new Error('Wait for the current batch to finish');
+  if (active || planning || queue.ready.length) throw new Error('Wait for the current batch to finish');
   const staged = queue.jobs.filter(job => job.status === 'staged');
   if (!staged.length) throw new Error('Add at least one job before releasing a batch');
-  paceMs = pace; batchId++;
+  paceMs = pace; batchId++; comparisonCache = null;
   const releasedAt = Date.now();
   for (const job of staged) {
     job.status = 'queued'; job.batchId = batchId; job.releasedAt = releasedAt;
@@ -73,35 +74,68 @@ function register(worker) {
     dispatch();
   });
 }
-function dispatch() {
-  // A single turn preserves RR order. Its text chunks execute in parallel in C.
-  if (stopping || active || !queue.ready.length) return;
-  const slots = [...workers.values()].filter(slot => slot.ready && !slot.busy);
-  if (!slots.length) return;
-  const plan = core.schedule(queue.ready.map(job => ({ burst: job.chunks.length - job.next })), 'RR', QUANTUM);
-  const job = queue.ready.splice(plan.order[0], 1)[0];
-  const slot = slots[cursor++ % slots.length];
-  active = true; slot.busy = true; slot.job = job; slot.count = plan.firstTurn;
-  job.status = 'running'; job.pid = slot.worker.process.pid;
-  if (!job.pids.includes(job.pid)) job.pids.push(job.pid);
-  slot.turn = { id: job.id, batchId: job.batchId, pid: job.pid,
-    startChunk: job.next, chunks: slot.count, startedAt: Date.now(), phase: 'processing' };
-  currentTurn = slot.turn; history.push(slot.turn);
-  if (history.length > 10000) history.shift();
-  slot.worker.send({ kind: 'run', id: job.id, type: job.type, path: job.path, quality: job.quality,
-    buffers: job.type === 'text' ? job.chunks.slice(job.next, job.next + slot.count) : [] });
-}
-function comparison() {
-  const jobs = queue.jobs.filter(job => job.batchId === batchId && job.status !== 'staged');
-  if (!jobs.length) return {};
-  const input = jobs.map(job => ({ burst: job.totalBurst }));
-  const tables = {};
-  for (const algorithm of ['FCFS', 'SJF', 'RR']) {
-    const table = core.schedule(input, algorithm, QUANTUM);
-    table.jobs.forEach((row, i) => { row.id = jobs[i].id; });
-    table.order = table.order.map(i => jobs[i].id); tables[algorithm] = table;
+async function dispatch() {
+  // Reserve planning before yielding so no second dispatch can pick the same job.
+  if (stopping || active || planning || !queue.ready.length) return;
+  if (![...workers.values()].some(slot => slot.ready && !slot.busy)) return;
+  planning = true;
+  let selectedSlot = null;
+  try {
+    const plan = await core.schedule.async(queue.ready.map(job => ({ burst: job.chunks.length - job.next })), 'RR', QUANTUM);
+    if (stopping) return;
+    const slots = [...workers.values()].filter(slot => slot.ready && !slot.busy);
+    if (!slots.length) return;
+    const job = queue.ready.splice(plan.order[0], 1)[0];
+    const slot = slots[cursor++ % slots.length];
+    selectedSlot = slot;
+    active = true; slot.busy = true; slot.job = job; slot.count = plan.firstTurn;
+    job.status = 'running'; job.pid = slot.worker.process.pid;
+    if (!job.pids.includes(job.pid)) job.pids.push(job.pid);
+    slot.turn = { id: job.id, batchId: job.batchId, pid: job.pid,
+      startChunk: job.next, chunks: slot.count, startedAt: Date.now(), phase: 'processing' };
+    currentTurn = slot.turn; history.push(slot.turn);
+    if (history.length > 10000) history.shift();
+    slot.worker.send({ kind: 'run', id: job.id, type: job.type, path: job.path, quality: job.quality,
+      buffers: job.type === 'text' ? job.chunks.slice(job.next, job.next + slot.count) : [] });
+  } catch (error) {
+    // Validated jobs should schedule successfully; report a failure rather than hang.
+    if (selectedSlot && selectedSlot.job) {
+      const job = selectedSlot.job;
+      selectedSlot.turn.phase = 'interrupted'; selectedSlot.turn.finishedAt = Date.now();
+      selectedSlot.job = null; selectedSlot.busy = false; selectedSlot.ready = false;
+      active = false; currentTurn = null; job.status = 'queued'; queue.ready.unshift(job);
+      selectedSlot.worker.kill();
+    } else {
+      const job = queue.ready.shift();
+      if (job) { job.status = 'done'; job.error = error.message; job.finished = Date.now(); }
+    }
+  } finally {
+    planning = false;
+    if (!stopping && !active && [...workers.values()].some(slot => slot.ready && !slot.busy)) dispatch();
   }
-  return tables;
+}
+async function comparison() {
+  const currentBatch = batchId;
+  if (!comparisonCache) {
+    const jobs = queue.jobs.filter(job => job.batchId === currentBatch && job.status !== 'staged');
+    if (!jobs.length) return {};
+    const input = jobs.map(job => ({ burst: job.totalBurst }));
+    // The released workload never changes. Cache its three asynchronous comparisons.
+    comparisonCache = Promise.all(['FCFS', 'SJF', 'RR'].map(async algorithm => {
+      const table = await core.schedule.async(input, algorithm, QUANTUM);
+      table.jobs.forEach((row, i) => { row.id = jobs[i].id; });
+      table.order = table.order.map(i => jobs[i].id);
+      return [algorithm, table];
+    })).then(entries => Object.fromEntries(entries));
+  }
+  const pending = comparisonCache;
+  try {
+    const tables = await pending;
+    return currentBatch === batchId ? tables : comparison();
+  } catch (error) {
+    if (comparisonCache === pending) comparisonCache = null;
+    throw error;
+  }
 }
 function shutdown() {
   stopping = true;

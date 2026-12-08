@@ -1,0 +1,662 @@
+
+### c-core/bridge.cc
+1: #include <napi.h>
+2: #include "core.h"
+3: #include <cstring>
+4: #include <string>
+5: /* This small C++ wrapper is needed by node-addon-api AsyncWorker. OS logic is C. */
+6: class Work : public Napi::AsyncWorker {
+7: public:
+8:     Napi::Promise::Deferred promise;
+9:     Napi::Reference<Napi::Buffer<unsigned char>> buffer;
+10:     unsigned char *data=nullptr; size_t len=0;
+11:     Counts counts={}; std::string kind; int unsafe=0,safe=0,maximum=0;
+12:     Work(Napi::Env env,std::string name):Napi::AsyncWorker(env),promise(Napi::Promise::Deferred::New(env)),kind(name){}
+13:     ~Work(){free_counts(&counts);}
+14:     void Execute() override {
+15:         if(kind=="text") { if(analyze(data,len,&counts)) SetError("C text analysis failed or distinct-word limit exceeded"); }
+16:         else if(kind=="mutex") mutex_demo(&unsafe,&safe);
+17:         else {maximum=semaphore_demo();if(maximum<0)SetError("Semaphore demo failed");}
+18:     }
+19:     void OnOK() override {
+20:         Napi::Env env=Env();
+21:         if(kind=="semaphore") {promise.Resolve(Napi::Number::New(env,maximum));return;}
+22:         Napi::Object result=Napi::Object::New(env);
+23:         if(kind=="mutex") {result.Set("unsafe",unsafe);result.Set("safe",safe);}
+24:         else {
+25:             result.Set("words",Napi::Number::New(env,counts.words));result.Set("chars",Napi::Number::New(env,counts.chars));
+26:             result.Set("sentences",Napi::Number::New(env,counts.sentences));result.Set("paragraphs",Napi::Number::New(env,counts.paragraphs));
+27:             Napi::Array words=Napi::Array::New(env,counts.n);
+28:             for(int i=0;i<counts.n;i++){auto item=Napi::Object::New(env);item.Set("word",counts.top[i].word);item.Set("count",Napi::Number::New(env,counts.top[i].count));words.Set(i,item);}
+29:             result.Set("topWords",words);
+30:         }
+31:         promise.Resolve(result);
+32:     }
+33:     void OnError(const Napi::Error &error) override {promise.Reject(error.Value());}
+34: };
+35: static Napi::Value Analyze(const Napi::CallbackInfo &info){
+36:     auto env=info.Env();if(info.Length()!=1||!info[0].IsBuffer())throw Napi::TypeError::New(env,"Expected one Buffer");
+37:     auto work=new Work(env,"text");auto b=info[0].As<Napi::Buffer<unsigned char>>();work->buffer=Napi::Persistent(b);
+38:     void *ptr;size_t len;
+39:     if(napi_get_buffer_info(env,b,&ptr,&len)!=napi_ok){delete work;throw Napi::Error::New(env,"Buffer access failed");}
+40:     work->data=static_cast<unsigned char*>(ptr);work->len=len;work->Queue();return work->promise.Promise();
+41: }
+42: static Napi::Value Mutex(const Napi::CallbackInfo &info){auto w=new Work(info.Env(),"mutex");w->Queue();return w->promise.Promise();}
+43: static Napi::Value Semaphore(const Napi::CallbackInfo &info){auto w=new Work(info.Env(),"semaphore");w->Queue();return w->promise.Promise();}
+44: static int integer(Napi::Env env,Napi::Value v,int low,int high){if(!v.IsNumber())throw Napi::TypeError::New(env,"Expected an integer");double n=v.As<Napi::Number>().DoubleValue();if(!(n>=low&&n<=high)||n!=(int)n)throw Napi::RangeError::New(env,"Integer outside allowed range");return (int)n;}
+45: static Napi::Value Schedule(const Napi::CallbackInfo &info){
+46:     auto env=info.Env();if(info.Length()<2||!info[0].IsArray()||!info[1].IsString())throw Napi::TypeError::New(env,"Expected jobs and algorithm");
+47:     auto jobs=info[0].As<Napi::Array>();int n=jobs.Length();if(n<1||n>MAX_JOBS)throw Napi::RangeError::New(env,"Use 1 to 256 jobs");
+48:     std::string name=info[1].As<Napi::String>();int alg=name=="FCFS"?0:name=="SJF"?1:name=="RR"?2:-1;
+49:     if(alg<0)throw Napi::TypeError::New(env,"Use FCFS, SJF or RR");
+50:     int quantum=info.Length()>2?integer(env,info[2],1,100000):2;
+51:     int at[MAX_JOBS],bt[MAX_JOBS],order[100000],wt[MAX_JOBS],tat[MAX_JOBS];int sum=0;
+52:     for(int i=0;i<n;i++){if(!jobs.Get(i).IsObject())throw Napi::TypeError::New(env,"Expected a job object");auto j=jobs.Get(i).As<Napi::Object>();at[i]=j.Has("arrival")?integer(env,j.Get("arrival"),0,1000000):0;bt[i]=integer(env,j.Get("burst"),1,10000);sum+=bt[i];}
+53:     if(sum>90000)throw Napi::RangeError::New(env,"Total burst limit is 90000");
+54:     int count=schedule_core(n,at,bt,alg,quantum,order,wt,tat);if(count<0)throw Napi::Error::New(env,"Schedule capacity exceeded");
+55:     auto result=Napi::Object::New(env);auto sequence=Napi::Array::New(env,count),rows=Napi::Array::New(env,n);double avg=0;
+56:     for(int i=0;i<count;i++)sequence.Set(i,order[i]);
+57:     for(int i=0;i<n;i++){auto row=Napi::Object::New(env);row.Set("id",i);row.Set("arrival",at[i]);row.Set("burst",bt[i]);row.Set("waiting",wt[i]);row.Set("turnaround",tat[i]);rows.Set(i,row);avg+=wt[i];}
+58:     result.Set("firstTurn",alg==2?turn_size(bt[order[0]],quantum):bt[order[0]]);result.Set("order",sequence);result.Set("jobs",rows);result.Set("averageWT",avg/n);return result;
+59: }
+60: static Napi::Value Deadlock(const Napi::CallbackInfo &info){
+61:     auto env=info.Env();if(info.Length()!=3||!info[0].IsArray()||!info[1].IsArray()||!info[2].IsArray())throw Napi::TypeError::New(env,"Expected alloc, request, total arrays");
+62:     auto alloc=info[0].As<Napi::Array>(),req=info[1].As<Napi::Array>(),total=info[2].As<Napi::Array>();int n=alloc.Length(),m=total.Length();
+63:     if(n<1||n>MAX_JOBS||m<1||m>MAX_RES||req.Length()!=(unsigned)n)throw Napi::RangeError::New(env,"Invalid matrix dimensions");
+64:     int a[MAX_JOBS][MAX_RES]={},q[MAX_JOBS][MAX_RES]={},r[MAX_RES],dead[MAX_JOBS];
+65:     for(int j=0;j<m;j++)r[j]=integer(env,total.Get(j),0,1000000);
+66:     for(int i=0;i<n;i++){if(!alloc.Get(i).IsArray()||!req.Get(i).IsArray())throw Napi::TypeError::New(env,"Expected matrix rows");auto ar=alloc.Get(i).As<Napi::Array>(),qr=req.Get(i).As<Napi::Array>();if(ar.Length()!=(unsigned)m||qr.Length()!=(unsigned)m)throw Napi::RangeError::New(env,"Invalid row width");for(int j=0;j<m;j++){a[i][j]=integer(env,ar.Get(j),0,1000000);q[i][j]=integer(env,qr.Get(j),0,1000000);}}
+67:     int count=detect(n,m,a,q,r,dead);if(count<0)throw Napi::RangeError::New(env,"Allocations exceed total resources");
+68:     auto out=Napi::Object::New(env);auto list=Napi::Array::New(env,count);for(int i=0;i<count;i++)list.Set(i,dead[i]);out.Set("deadlocked",list);out.Set("message",count?"Deadlock detected":"No Deadlock possible");return out;
+69: }
+70: static Napi::Object Init(Napi::Env env,Napi::Object exports){env.AddCleanupHook([](){pool_shutdown();});exports.Set("analyzeChunk",Napi::Function::New(env,Analyze));exports.Set("mutexDemo",Napi::Function::New(env,Mutex));exports.Set("semaphoreDemo",Napi::Function::New(env,Semaphore));exports.Set("schedule",Napi::Function::New(env,Schedule));exports.Set("detectDeadlock",Napi::Function::New(env,Deadlock));return exports;}
+71: NODE_API_MODULE(os_core,Init)
+72: 
+maxLineLength=423
+
+### c-core/core.h
+1: #ifndef CORE_H
+2: #define CORE_H
+3: #include <stddef.h>
+4: #ifdef __cplusplus
+5: extern "C" {
+6: #endif
+7: #define MAX_WORDS 65536
+8: #define MAX_JOBS 256
+9: #define MAX_RES 32
+10: typedef struct { char *word; long count; } Word;
+11: typedef struct { long words, chars, sentences, paragraphs; int n, error; Word *top; } Counts;
+12: int analyze(const unsigned char *data, size_t len, Counts *out);
+13: void pool_shutdown(void);
+14: void free_counts(Counts *out);
+15: void mutex_demo(int *unsafe, int *safe);
+16: int semaphore_demo(void);
+17: int detect(int n, int m, int a[MAX_JOBS][MAX_RES], int q[MAX_JOBS][MAX_RES], int *total, int *dead);
+18: int turn_size(int remaining, int quantum);
+19: int schedule_core(int n, const int *at, const int *bt, int algorithm, int quantum, int *order, int *wt, int *tat);
+20: #ifdef __cplusplus
+21: }
+22: #endif
+23: #endif
+24: 
+maxLineLength=114
+
+### c-core/counter.c
+1: #include "core.h"
+2: #include <pthread.h>
+3: #include <stdio.h>
+4: /* Separate runs make the unsafe example a real, intentionally unprotected race. */
+5: static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+6: static pthread_mutex_t demo_mutex = PTHREAD_MUTEX_INITIALIZER;
+7: static volatile int counter;
+8: static int use_lock;
+9: static void *increment(void *arg) { int i; (void)arg; for(i=0;i<100;i++){if(use_lock)pthread_mutex_lock(&mutex);counter++;if(use_lock)pthread_mutex_unlock(&mutex);}return NULL; }
+10: void mutex_demo(int *unsafe,int *safe) { pthread_t a,b; int mode; pthread_mutex_lock(&demo_mutex);for(mode=0;mode<2;mode++){counter=0;use_lock=mode;pthread_create(&a,NULL,increment,NULL);pthread_create(&b,NULL,increment,NULL);pthread_join(a,NULL);pthread_join(b,NULL);if(mode)*safe=counter;else *unsafe=counter;}printf("unsafe=%d safe=%d\n",*unsafe,*safe);pthread_mutex_unlock(&demo_mutex); }
+11: #ifdef DEMO
+12: int main(void){int u,s;mutex_demo(&u,&s);return s!=200;}
+13: #endif
+14: 
+maxLineLength=392
+
+### c-core/deadlock.c
+1: #include "core.h"
+2: #include <stdio.h>
+3: int detect(int n,int m,int a[MAX_JOBS][MAX_RES],int q[MAX_JOBS][MAX_RES],int *total,int *dead){int w[MAX_RES],mark[MAX_JOBS]={0},i,j,changed,count=0;for(j=0;j<m;j++){w[j]=total[j];for(i=0;i<n;i++)w[j]-=a[i][j];if(w[j]<0)return -1;}for(i=0;i<n;i++){int zero=1;for(j=0;j<m;j++)if(a[i][j])zero=0;if(zero)mark[i]=1;}do{changed=0;for(i=0;i<n;i++)if(!mark[i]){int can=1;for(j=0;j<m;j++)if(q[i][j]>w[j])can=0;if(can){mark[i]=1;changed=1;for(j=0;j<m;j++)w[j]+=a[i][j];}}}while(changed);for(i=0;i<n;i++)if(!mark[i])dead[count++]=i;printf("%s\n",count?"Deadlock detected":"No Deadlock possible");return count;}
+4: #ifdef DEMO
+5: int main(void){int a[MAX_JOBS][MAX_RES]={{1,0},{0,1}},q[MAX_JOBS][MAX_RES]={{0,1},{1,0}},r[]={1,1},d[MAX_JOBS];if(detect(2,2,a,q,r,d)!=2)return 1;q[0][1]=0;return detect(2,2,a,q,r,d)!=0;}
+6: #endif
+7: 
+maxLineLength=600
+
+### c-core/os_core.c
+1: #include "core.h"
+2: #include <pthread.h>
+3: #include <stdio.h>
+4: #include <stdlib.h>
+5: #include <string.h>
+6: #include <ctype.h>
+7: #include <semaphore.h>
+8: /* ASCII words, byte characters, sentence punctuation, blank-line paragraphs. */
+9: typedef struct Task { const unsigned char *data; size_t len; Counts *out; sem_t done; struct Task *next; } Task;
+10: static pthread_t threads[4];
+11: static pthread_once_t once=PTHREAD_ONCE_INIT;
+12: static pthread_mutex_t queue_lock=PTHREAD_MUTEX_INITIALIZER;
+13: static sem_t available;
+14: static Task *head=NULL,*tail=NULL;
+15: static int stopping=0,started=0;
+16: static void *pool_worker(void *arg);
+17: static void start_pool(void){int i;sem_init(&available,0,0);for(i=0;i<4;i++){if(pthread_create(&threads[i],NULL,pool_worker,NULL))break;started++;}}
+18: 
+19: static void *count_chunk(void *arg) {
+20:     Task *t = arg; Counts *r = t->out; size_t i = 0; int in_para = 0, line_text = 0;
+21:     r->chars = (long)t->len;
+22:     r->top = calloc(MAX_WORDS, sizeof(Word));
+23:     if (!r->top) { r->error = 1; return NULL; }
+24:     while (i < t->len) {
+25:         unsigned char c = t->data[i];
+26:         if (c == '.' || c == '!' || c == '?') r->sentences++;
+27:         if (c == '\n') { if (!line_text) in_para = 0; line_text = 0; }
+28:         else if (!isspace(c)) { if (!in_para) { r->paragraphs++; in_para = 1; } line_text = 1; }
+29:         if (isalnum(c) && c < 128) {
+30:             size_t start = i, j; int k;
+31:             while (i < t->len && t->data[i] < 128 && isalnum(t->data[i])) i++;
+32:             size_t len = i - start;
+33:             char *s = malloc(len + 1);
+34:             if (!s) { r->error = 1; break; }
+35:             for (j = 0; j < len; j++) s[j] = (char)tolower(t->data[start+j]);
+36:             s[len] = 0; r->words++;
+37:             for (k = 0; k < r->n; k++) if (!strcmp(r->top[k].word, s)) break;
+38:             if (k < r->n) { r->top[k].count++; free(s); }
+39:             else if (r->n < MAX_WORDS) { r->top[r->n].word = s; r->top[r->n++].count = 1; }
+40:             else { free(s); r->error = 1; break; }
+41:         } else i++;
+42:     }
+43:     return NULL;
+44: }
+45: static void *pool_worker(void *arg){
+46:     (void)arg;
+47:     for(;;){
+48:         sem_wait(&available);pthread_mutex_lock(&queue_lock);
+49:         Task *task=head;
+50:         if(task){head=task->next;if(!head)tail=NULL;}
+51:         int stop=stopping;pthread_mutex_unlock(&queue_lock);
+52:         if(task){count_chunk(task);sem_post(&task->done);}
+53:         else if(stop)break;
+54:     }
+55:     return NULL;
+56: }
+57: int analyze(const unsigned char *data,size_t len,Counts *out){
+58:     pthread_once(&once,start_pool);memset(out,0,sizeof(*out));if(!started)return -1;
+59:     Task task={.data=data,.len=len,.out=out,.next=NULL};
+60:     if(sem_init(&task.done,0,0))return -1;
+61:     pthread_mutex_lock(&queue_lock);if(tail)tail->next=&task;else head=&task;tail=&task;pthread_mutex_unlock(&queue_lock);
+62:     sem_post(&available);while(sem_wait(&task.done)!=0){}sem_destroy(&task.done);
+63:     return out->error?-1:0;
+64: }
+65: void pool_shutdown(void){
+66:     int i;if(!started)return;pthread_mutex_lock(&queue_lock);stopping=1;pthread_mutex_unlock(&queue_lock);
+67:     for(i=0;i<started;i++)sem_post(&available);
+68:     for(i=0;i<started;i++)pthread_join(threads[i],NULL);
+69:     sem_destroy(&available);started=0;printf("C pool joined: all chunk work finished\n");
+70: }
+71: void free_counts(Counts *r) { int i; for(i=0;i<r->n;i++) free(r->top[i].word); free(r->top); }
+72: #ifdef DEMO
+73: int main(void) { const unsigned char s[]="Hello world.\n\nHello lab!\n"; Counts r; int rc=analyze(s,sizeof(s)-1,&r); pool_shutdown(); if(!rc) printf("words=%ld paragraphs=%ld\n",r.words,r.paragraphs); free_counts(&r); return rc != 0; }
+74: #endif
+75: 
+maxLineLength=235
+
+### c-core/pipe_demo.c
+1: #include <stdio.h>
+2: #include <stdlib.h>
+3: #include <unistd.h>
+4: #include <sys/wait.h>
+5: #include <errno.h>
+6: #include <ctype.h>
+7: static int send_all(int fd,const void *buf,size_t len){const char *p=buf;while(len){ssize_t n=write(fd,p,len);if(n<0&&errno==EINTR)continue;if(n<=0)return -1;p+=n;len-=n;}return 0;}
+8: int main(void){int in[2],out[2],status;char buf[256];pid_t pid;if(pipe(in)||pipe(out)){perror("pipe");return 1;}pid=fork();if(pid<0){perror("fork");return 1;}if(pid==0){ssize_t n;int words=0,inside=0;close(in[1]);close(out[0]);printf("child pid=%d parent=%d\n",getpid(),getppid());while((n=read(in[0],buf,sizeof buf))!=0){if(n<0){if(errno==EINTR)continue;_exit(1);}for(ssize_t i=0;i<n;i++){int now=isalnum((unsigned char)buf[i])!=0;if(now&&!inside)words++;inside=now;}}close(in[0]);int rc=send_all(out[1],&words,sizeof words);close(out[1]);exit(rc!=0);}close(in[0]);close(out[1]);printf("parent pid=%d child=%d\n",getpid(),pid);const char chunk[]="Hello from parent chunk";if(send_all(in[1],chunk,sizeof chunk-1))return 1;close(in[1]);int words=0;size_t got=0;while(got<sizeof words){ssize_t n=read(out[0],(char*)&words+got,sizeof words-got);if(n<0&&errno==EINTR)continue;if(n<=0)break;got+=n;}close(out[0]);waitpid(pid,&status,0);printf("pipe result words=%d\n",words);return got!=sizeof words||words!=4||!WIFEXITED(status)||WEXITSTATUS(status);}
+9: 
+maxLineLength=1047
+
+### c-core/scheduler.c
+1: #include "core.h"
+2: #include <stdio.h>
+3: #include <limits.h>
+4: /* BT is chunks for text, one unit for a non-preemptive image. */
+5: int turn_size(int remaining,int quantum){return remaining<quantum?remaining:quantum;}
+6: int schedule_core(int n,const int *at,const int *bt,int alg,int quantum,int *order,int *wt,int *tat) {
+7:     int rem[MAX_JOBS], added[MAX_JOBS]={0}, queue[100000], head=0,tail=0;
+8:     int done=0,time=0,count=0,i;
+9:     for(i=0;i<n;i++) rem[i]=bt[i];
+10:     while(done<n) {
+11:         int p=-1;
+12:         if(alg==2) {
+13:             /* Arrival ties retain input order. */
+14:             for(;;) {
+15:                 int next=-1;
+16:                 for(i=0;i<n;i++) if(!added[i] && at[i]<=time && (next<0 || at[i]<at[next])) next=i;
+17:                 if(next<0) break;
+18:                 if(tail>=100000) return -1;
+19:                 queue[tail++]=next; added[next]=1;
+20:             }
+21:             if(head<tail) p=queue[head++];
+22:         } else for(i=0;i<n;i++) if(rem[i]>0 && at[i]<=time) {
+23:             if(p<0 || (alg==0 && at[i]<at[p]) || (alg==1 && (bt[i]<bt[p] || (bt[i]==bt[p] && at[i]<at[p])))) p=i;
+24:         }
+25:         if(p<0) {
+26:             int next=INT_MAX;
+27:             for(i=0;i<n;i++) if(rem[i]>0 && at[i]>time && at[i]<next) next=at[i];
+28:             if(next==INT_MAX) return -1;
+29:             time=next; continue;
+30:         }
+31:         if(count>=100000) return -1;
+32:         order[count++]=p;
+33:         int run=alg==2?turn_size(rem[p],quantum):rem[p];
+34:         time+=run; rem[p]-=run;
+35:         if(!rem[p]) { tat[p]=time-at[p]; wt[p]=tat[p]-bt[p]; done++; }
+36:         else {
+37:             for(;;) { int next=-1;
+38:                 for(i=0;i<n;i++) if(!added[i] && at[i]<=time && (next<0 || at[i]<at[next])) next=i;
+39:                 if(next<0) break;
+40:                 if(tail>=100000) return -1;
+41:                 queue[tail++]=next; added[next]=1;
+42:             }
+43:             if(tail>=100000) return -1;
+44:             queue[tail++]=p;
+45:         }
+46:     }
+47:     return count;
+48: }
+49: #ifdef DEMO
+50: int main(void) { int at[]={0,0,0,0},bt[]={6,2,4,3},o[100000],w[4],t[4],a,i; for(a=0;a<3;a++){int n=schedule_core(4,at,bt,a,2,o,w,t);double sum=0;for(i=0;i<n;i++)printf("P%d ",o[i]);for(i=0;i<4;i++)sum+=w[i];printf("average WT %.2f\n",sum/4);}return 0;}
+51: #endif
+52: 
+maxLineLength=252
+
+### c-core/sem_demo.c
+1: #define _DEFAULT_SOURCE
+2: #include "core.h"
+3: #include <pthread.h>
+4: #include <semaphore.h>
+5: #include <stdio.h>
+6: #include <unistd.h>
+7: static sem_t writer,printers,ready;
+8: static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER, demo_lock=PTHREAD_MUTEX_INITIALIZER;
+9: static int active,maximum,result;
+10: static FILE *output;
+11: static void *print_job(void *arg){(void)arg;sem_wait(&printers);pthread_mutex_lock(&lock);active++;if(active>maximum)maximum=active;pthread_mutex_unlock(&lock);usleep(10000);pthread_mutex_lock(&lock);active--;pthread_mutex_unlock(&lock);sem_post(&printers);return NULL;}
+12: static void *write_job(void *arg){(void)arg;sem_wait(&writer);fprintf(output,"one writer\n");sem_post(&writer);return NULL;}
+13: static void *prepare(void *arg){(void)arg;result=42;sem_post(&ready);return NULL;}
+14: int semaphore_demo(void){pthread_t t[5],a,b,child;int i;pthread_mutex_lock(&demo_lock);active=maximum=0;output=tmpfile();if(!output){pthread_mutex_unlock(&demo_lock);return -1;}sem_init(&writer,0,1);sem_init(&printers,0,3);sem_init(&ready,0,0);pthread_create(&a,NULL,write_job,NULL);pthread_create(&b,NULL,write_job,NULL);for(i=0;i<5;i++)pthread_create(&t[i],NULL,print_job,NULL);pthread_create(&child,NULL,prepare,NULL);sem_wait(&ready);printf("parent thread received child thread result=%d\n",result);pthread_join(child,NULL);pthread_join(a,NULL);pthread_join(b,NULL);for(i=0;i<5;i++)pthread_join(t[i],NULL);fclose(output);sem_destroy(&writer);sem_destroy(&printers);sem_destroy(&ready);i=maximum;pthread_mutex_unlock(&demo_lock);return i;}
+15: #ifdef DEMO
+16: int main(void){int n=semaphore_demo();printf("max printers=%d\n",n);return n<1||n>3;}
+17: #endif
+18: 
+maxLineLength=742
+
+### c-core/shm_demo.c
+1: #include <stdio.h>
+2: #include <stdlib.h>
+3: #include <unistd.h>
+4: #include <sys/wait.h>
+5: #include <sys/ipc.h>
+6: #include <sys/shm.h>
+7: #include <semaphore.h>
+8: #include <fcntl.h>
+9: struct Shared { sem_t ready; int words; };
+10: int main(void){char path[]="/tmp/os-shm-XXXXXX";int fd=mkstemp(path),status;if(fd<0)return 1;close(fd);key_t key=ftok(path,65);if(key==(key_t)-1){unlink(path);return 1;}int id=shmget(key,sizeof(struct Shared),0600|IPC_CREAT|IPC_EXCL);if(id<0){unlink(path);return 1;}struct Shared *p=shmat(id,NULL,0);if(p==(void*)-1){shmctl(id,IPC_RMID,NULL);unlink(path);return 1;}if(sem_init(&p->ready,1,0)){shmdt(p);shmctl(id,IPC_RMID,NULL);unlink(path);return 1;}pid_t pid=fork();if(pid==0){p->words=4;sem_post(&p->ready);shmdt(p);_exit(0);}if(pid<0){sem_destroy(&p->ready);shmdt(p);shmctl(id,IPC_RMID,NULL);unlink(path);return 1;}int reader=shmget(key,sizeof(struct Shared),0600);if(reader!=id)return 1;sem_wait(&p->ready);printf("shared result words=%d parent=%d child=%d\n",p->words,getpid(),pid);waitpid(pid,&status,0);int ok=p->words==4&&WIFEXITED(status)&&WEXITSTATUS(status)==0;sem_destroy(&p->ready);shmdt(p);shmctl(id,IPC_RMID,NULL);unlink(path);return !ok;}
+11: 
+maxLineLength=954
+
+### binding.gyp
+1: {
+2:   "targets": [
+3:     {
+4:       "target_name": "os_core",
+5:       "sources": [
+6:         "c-core/os_core.c",
+7:         "c-core/bridge.cc",
+8:         "c-core/scheduler.c",
+9:         "c-core/counter.c",
+10:         "c-core/sem_demo.c",
+11:         "c-core/deadlock.c"
+12:       ],
+13:       "include_dirs": [
+14:         "<!@(node -p \"require('node-addon-api').include\")"
+15:       ],
+16:       "defines": [
+17:         "NAPI_CPP_EXCEPTIONS"
+18:       ],
+19:       "cflags": [
+20:         "-Wall",
+21:         "-Wextra",
+22:         "-pthread"
+23:       ],
+24:       "cflags_cc": [
+25:         "-std=c++17",
+26:         "-fexceptions"
+27:       ],
+28:       "libraries": [
+29:         "-pthread"
+30:       ],
+31:       "cflags!": [
+32:         "-fno-exceptions"
+33:       ],
+34:       "cflags_cc!": [
+35:         "-fno-exceptions"
+36:       ]
+37:     }
+38:   ]
+39: }
+40: 
+maxLineLength=60
+
+### c-core/Makefile
+1: CC=gcc
+2: CFLAGS=-Wall -Wextra -std=c11 -pthread
+3: DEMOS=os_core scheduler counter sem_demo deadlock pipe_demo shm_demo
+4: all: $(DEMOS)
+5: os_core scheduler counter sem_demo deadlock: %: %.c core.h
+6: 	$(CC) $(CFLAGS) -DDEMO $< -o $@
+7: pipe_demo shm_demo: %: %.c
+8: 	$(CC) $(CFLAGS) -D_DEFAULT_SOURCE $< -o $@
+9: clean:
+10: 	rm -f $(DEMOS)
+11: 
+maxLineLength=68
+
+### server/index.js
+1: const cluster = require('node:cluster');
+2: const os = require('node:os');
+3: const fs = require('node:fs');
+4: const path = require('node:path');
+5: const { execute, prepare } = require('./jobs');
+6: if (cluster.isPrimary) {
+7:   const express = require('express');
+8:   const multer = require('multer');
+9:   const queue = require('./queue');
+10:   const scheduler = require('./scheduler');
+11:   const core = require('../build/Release/os_core.node');
+12:   const app = express();
+13:   const uploads = path.join(__dirname, '..', 'uploads');
+14:   fs.mkdirSync(uploads, { recursive: true });
+15:   const upload = multer({ dest: uploads, limits: { fileSize: 16 * 1024 * 1024, files: 1 } });
+16:   const workerCount = os.cpus().length;
+17:   cluster.setupPrimary({ serialization: 'advanced' });
+18:   function fork() { scheduler.register(cluster.fork()); }
+19:   for (let i = 0; i < workerCount; i++) fork();
+20:   let stopping = false;
+21:   cluster.on('exit', () => { if (!stopping) fork(); });
+22:   app.use(express.json({ limit: '64kb' }));
+23:   app.use(express.static(path.join(__dirname, '..', 'client')));
+24:   app.get('/api/jobs', (req, res) => {
+25:     res.json({ jobs: queue.jobs.map(queue.publicJob), workers: [...scheduler.workers.values()].map(s => ({ pid: s.worker.process.pid, ready: !!s.ready })),
+26:       workerCount, batch: scheduler.state(), quantum: scheduler.QUANTUM, history: scheduler.history, comparison: scheduler.comparison() });
+27:   });
+28:   app.post('/api/jobs', upload.single('file'), async (req, res, next) => {
+29:     try {
+30:       if (!req.file) throw new Error('Choose a file');
+31:       if (queue.jobs.length >= 256) throw new Error('Lab session limit is 256 jobs; restart to clear');
+32:       const type = req.body.type;
+33:       const ext = path.extname(req.file.originalname).toLowerCase();
+34:       if (!['text', 'image'].includes(type) || (type === 'text' ? ext !== '.txt' : !['.jpg', '.jpeg', '.png'].includes(ext))) throw new Error('Choose a TXT file for text or JPG/PNG for image');
+35:       const quality = req.body.quality === undefined ? 70 : Number(req.body.quality);
+36:       if (!Number.isInteger(quality) || quality < 1 || quality > 100) throw new Error('Quality must be 1–100');
+37:       const keyword = String(req.body.keyword || '').trim().toLowerCase();
+38:       if (keyword && !/^[a-z0-9]+$/.test(keyword)) throw new Error('Keyword must be one ASCII word');
+39:       // Prepare before publishing so invalid images never enter the job list.
+40:       const draft = { type, path: req.file.path, chunks: [] };
+41:       await prepare(draft);
+42:       if (draft.chunks.length > 1000) throw new Error('Too many chunks');
+43:       if (queue.jobs.length >= 256 || queue.jobs.reduce((sum, job) => sum + job.totalBurst, 0) + draft.chunks.length > 90000) throw new Error('Lab schedule capacity reached; restart to clear');
+44:       const job = queue.add(type, req.file, { quality, keyword });
+45:       job.chunks = draft.chunks; job.totalBurst = job.chunks.length;
+46:       res.status(202).json(queue.publicJob(job));
+47:     } catch (error) { if (req.file) await fs.promises.unlink(req.file.path).catch(() => {}); next(error); }
+48:   });
+49:   app.post('/api/batches/release', (req, res) => {
+50:     try { res.json(scheduler.release(req.body.paceMs === undefined ? 1000 : req.body.paceMs)); }
+51:     catch (error) { res.status(scheduler.state().active ? 409 : 400).json({ error: error.message }); }
+52:   });
+53:   app.get('/api/jobs/:id/download', (req, res) => {
+54:     const job = queue.jobs.find(j => j.id === Number(req.params.id));
+55:     if (!job || job.status !== 'done' || !job.output) return res.status(404).json({ error: 'Image not ready' });
+56:     res.download(job.output, path.basename(job.output));
+57:   });
+58:   app.post('/api/demos/:name', async (req, res, next) => {
+59:     try {
+60:       let value;
+61:       if (req.params.name === 'mutex') value = await core.mutexDemo();
+62:       else if (req.params.name === 'semaphore') value = { maxPrinters: await core.semaphoreDemo() };
+63:       else if (req.params.name === 'deadlock') value = core.detectDeadlock(req.body.alloc, req.body.request, req.body.total);
+64:       else if (req.params.name === 'schedule') value = core.schedule(req.body.jobs, req.body.algorithm, req.body.quantum || 2);
+65:       else return res.status(404).json({ error: 'Unknown demo' });
+66:       res.json(value);
+67:     } catch (error) { next(error); }
+68:   });
+69:   app.use((error, req, res, next) => { res.status(400).json({ error: error.message }); });
+70:   const server = app.listen(Number(process.env.PORT || 3000), process.env.HOST || '127.0.0.1', () => console.log('Dashboard: http://localhost:' + server.address().port));
+71:   function stop() { if (stopping) return; stopping = true; scheduler.shutdown(); server.close(); for (const slot of scheduler.workers.values()) slot.worker.kill(); setTimeout(() => process.exit(0), 300).unref(); }
+72:   process.on('SIGTERM', stop); process.on('SIGINT', stop);
+73: } else {
+74:   process.on('message', async message => {
+75:     if (message.kind !== 'run') return;
+76:     try { process.send({ kind: 'result', id: message.id, result: await execute(message) }); }
+77:     catch (error) { process.send({ kind: 'result', id: message.id, error: error.message }); }
+78:   });
+79:   process.send({ kind: 'ready' });
+80: }
+81: 
+maxLineLength=213
+
+### server/scheduler.js
+1: const core = require('../build/Release/os_core.node');
+2: const queue = require('./queue');
+3: const { combine } = require('./jobs');
+4: const QUANTUM = 2;
+5: const history = [];
+6: const workers = new Map();
+7: let active = false, cursor = 0, batchId = 0, paceMs = 1000, stopping = false;
+8: let currentTurn = null;
+9: function state() {
+10:   return { active, batchId, paceMs, currentTurn,
+11:     stagedCount: queue.jobs.filter(job => job.status === 'staged').length };
+12: }
+13: function release(pace = 1000) {
+14:   if (![0, 1000, 2000].includes(pace)) throw new Error('Choose instant, 1 second, or 2 second pacing');
+15:   if (active || queue.ready.length) throw new Error('Wait for the current batch to finish');
+16:   const staged = queue.jobs.filter(job => job.status === 'staged');
+17:   if (!staged.length) throw new Error('Add at least one job before releasing a batch');
+18:   paceMs = pace; batchId++;
+19:   const releasedAt = Date.now();
+20:   for (const job of staged) {
+21:     job.status = 'queued'; job.batchId = batchId; job.releasedAt = releasedAt;
+22:     queue.ready.push(job);
+23:   }
+24:   dispatch();
+25:   return { batchId, releasedAt, ids: staged.map(job => job.id), paceMs };
+26: }
+27: function finish(slot, message) {
+28:   clearTimeout(slot.timer); slot.timer = null;
+29:   const job = slot.job;
+30:   if (message.error) { job.error = message.error; job.status = 'done'; }
+31:   else {
+32:     job.next += slot.count;
+33:     if (job.type === 'text') job.partials.push(...message.result.partials);
+34:     else { job.output = message.result.output; job.result = {
+35:       originalSize: job.originalSize, compressedSize: message.result.compressedSize,
+36:       download: '/api/jobs/' + job.id + '/download' }; }
+37:     if (job.next === job.chunks.length) {
+38:       job.status = 'done';
+39:       if (job.type === 'text') job.result = combine(job.partials, job.keyword);
+40:     } else { job.status = 'queued'; queue.ready.push(job); }
+41:   }
+42:   slot.turn.phase = message.error ? 'failed' : 'complete';
+43:   slot.turn.finishedAt = Date.now();
+44:   slot.busy = false; slot.job = null; slot.pending = null;
+45:   active = false; currentTurn = null;
+46:   if (job.status === 'done') { job.finished = Date.now(); job.chunks = []; job.partials = []; }
+47:   dispatch();
+48: }
+49: function register(worker) {
+50:   workers.set(worker.id, { worker, busy: false });
+51:   worker.on('message', message => {
+52:     const slot = workers.get(worker.id);
+53:     if (!slot || stopping) return;
+54:     if (message.kind === 'ready') { slot.ready = true; dispatch(); return; }
+55:     if (message.kind !== 'result' || !slot.job || slot.job.id !== message.id || slot.pending) return;
+56:     // Work is real and already complete. Only the presentation of this turn is held.
+57:     slot.pending = message; slot.turn.phase = 'reviewing'; slot.turn.workFinishedAt = Date.now();
+58:     const remaining = Math.max(0, paceMs - (Date.now() - slot.turn.startedAt));
+59:     if (remaining) slot.timer = setTimeout(() => finish(slot, message), remaining);
+60:     else finish(slot, message);
+61:   });
+62:   worker.on('exit', () => {
+63:     const slot = workers.get(worker.id);
+64:     workers.delete(worker.id);
+65:     if (!slot) return;
+66:     clearTimeout(slot.timer);
+67:     if (slot.job && !stopping) {
+68:       if (slot.pending) { finish(slot, slot.pending); return; }
+69:       slot.turn.phase = 'interrupted'; slot.turn.finishedAt = Date.now();
+70:       slot.job.status = 'queued'; queue.ready.unshift(slot.job);
+71:       active = false; currentTurn = null;
+72:     }
+73:     dispatch();
+74:   });
+75: }
+76: function dispatch() {
+77:   // A single turn preserves RR order. Its text chunks execute in parallel in C.
+78:   if (stopping || active || !queue.ready.length) return;
+79:   const slots = [...workers.values()].filter(slot => slot.ready && !slot.busy);
+80:   if (!slots.length) return;
+81:   const plan = core.schedule(queue.ready.map(job => ({ burst: job.chunks.length - job.next })), 'RR', QUANTUM);
+82:   const job = queue.ready.splice(plan.order[0], 1)[0];
+83:   const slot = slots[cursor++ % slots.length];
+84:   active = true; slot.busy = true; slot.job = job; slot.count = plan.firstTurn;
+85:   job.status = 'running'; job.pid = slot.worker.process.pid;
+86:   if (!job.pids.includes(job.pid)) job.pids.push(job.pid);
+87:   slot.turn = { id: job.id, batchId: job.batchId, pid: job.pid,
+88:     startChunk: job.next, chunks: slot.count, startedAt: Date.now(), phase: 'processing' };
+89:   currentTurn = slot.turn; history.push(slot.turn);
+90:   if (history.length > 10000) history.shift();
+91:   slot.worker.send({ kind: 'run', id: job.id, type: job.type, path: job.path, quality: job.quality,
+92:     buffers: job.type === 'text' ? job.chunks.slice(job.next, job.next + slot.count) : [] });
+93: }
+94: function comparison() {
+95:   const jobs = queue.jobs.filter(job => job.batchId === batchId && job.status !== 'staged');
+96:   if (!jobs.length) return {};
+97:   const input = jobs.map(job => ({ burst: job.totalBurst }));
+98:   const tables = {};
+99:   for (const algorithm of ['FCFS', 'SJF', 'RR']) {
+100:     const table = core.schedule(input, algorithm, QUANTUM);
+101:     table.jobs.forEach((row, i) => { row.id = jobs[i].id; });
+102:     table.order = table.order.map(i => jobs[i].id); tables[algorithm] = table;
+103:   }
+104:   return tables;
+105: }
+106: function shutdown() {
+107:   stopping = true;
+108:   for (const slot of workers.values()) clearTimeout(slot.timer);
+109: }
+110: module.exports = { register, dispatch, comparison, history, workers, QUANTUM, state, release, shutdown };
+111: 
+maxLineLength=111
+
+### server/jobs.js
+1: const fs = require('node:fs');
+2: const sharp = require('sharp');
+3: const path = require('node:path');
+4: const core = require('../build/Release/os_core.node');
+5: const CHUNK = 32 * 1024;
+6: /* Split only after blank lines. This preserves word and paragraph boundaries.
+7:    A paragraph larger than CHUNK stays whole; no JS text counting occurs. */
+8: function split(buffer) {
+9:   const chunks = []; let start = 0, i = CHUNK;
+10:   while (i < buffer.length) {
+11:     if (buffer[i] === 10) {
+12:       let j = i + 1;
+13:       while (j < buffer.length && (buffer[j] === 32 || buffer[j] === 9 || buffer[j] === 13)) j++;
+14:       if (buffer[j] === 10) { chunks.push(buffer.subarray(start, j + 1)); start = j + 1; i = start + CHUNK; continue; }
+15:     }
+16:     i++;
+17:   }
+18:   if (start < buffer.length || !chunks.length) chunks.push(buffer.subarray(start));
+19:   return chunks;
+20: }
+21: async function prepare(job) {
+22:   if (job.type === 'text') job.chunks = split(await fs.promises.readFile(job.path));
+23:   else {
+24:     const meta = await sharp(job.path).metadata();
+25:     if (!['jpeg', 'png'].includes(meta.format)) throw new Error('Only JPG and PNG images are supported');
+26:     job.chunks = [null];
+27:   }
+28: }
+29: function combine(partials, keyword) {
+30:   const result = { words: 0, chars: 0, sentences: 0, paragraphs: 0 };
+31:   const words = new Map();
+32:   for (const part of partials) {
+33:     for (const key of Object.keys(result)) result[key] += part[key];
+34:     for (const item of part.topWords) words.set(item.word, (words.get(item.word) || 0) + item.count);
+35:   }
+36:   result.topWords = [...words].map(([word, count]) => ({ word, count }))
+37:     .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word)).slice(0, 10);
+38:   result.keyword = keyword;
+39:   result.keywordCount = words.get(keyword.toLowerCase()) || 0;
+40:   return result;
+41: }
+42: async function execute(message) {
+43:   if (message.type === 'text') {
+44:     const results = await Promise.all(message.buffers.map(buffer => core.analyzeChunk(buffer)));
+45:     return { partials: results };
+46:   }
+47:   const meta = await sharp(message.path).metadata();
+48:   const output = path.join(path.dirname(message.path), message.id + '-compressed.' + (meta.format === 'png' ? 'png' : 'jpg'));
+49:   let image = sharp(message.path);
+50:   image = meta.format === 'png' ? image.png({ quality: message.quality, compressionLevel: 9 }) : image.jpeg({ quality: message.quality });
+51:   await image.toFile(output);
+52:   return { output, compressedSize: (await fs.promises.stat(output)).size };
+53: }
+54: module.exports = { prepare, combine, execute, split };
+55: 
+maxLineLength=138
+
+### package.json
+1: {
+2:   "name": "os-lab-jobs",
+3:   "version": "1.0.0",
+4:   "private": true,
+5:   "scripts": {
+6:     "install": "node -e \"console.log('Run npm run build on Linux')\"",
+7:     "build": "node-gyp rebuild",
+8:     "test:c": "sh test/core.sh",
+9:     "start": "node server/index.js",
+10:     "test": "node test/test.js"
+11:   },
+12:   "dependencies": {
+13:     "express": "^4.21.2",
+14:     "multer": "^2.0.2",
+15:     "sharp": "^0.34.5",
+16:     "node-addon-api": "^8.5.0"
+17:   },
+18:   "devDependencies": {
+19:     "node-gyp": "^11.5.0"
+20:   }
+21: }
+maxLineLength=71
+SEARCH c-core/bridge.cc:5: /* This small C++ wrapper is needed by node-addon-api AsyncWorker. OS logic is C. */
+SEARCH c-core/bridge.cc:6: class Work : public Napi::AsyncWorker {
+SEARCH c-core/bridge.cc:12:     Work(Napi::Env env,std::string name):Napi::AsyncWorker(env),promise(Napi::Promise::Deferred::New(env)),kind(name){}
+SEARCH c-core/bridge.cc:39:     if(napi_get_buffer_info(env,b,&ptr,&len)!=napi_ok){delete work;throw Napi::Error::New(env,"Buffer access failed");}
+SEARCH c-core/counter.c:5: static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+SEARCH c-core/counter.c:6: static pthread_mutex_t demo_mutex = PTHREAD_MUTEX_INITIALIZER;
+SEARCH c-core/os_core.c:12: static pthread_mutex_t queue_lock=PTHREAD_MUTEX_INITIALIZER;
+SEARCH c-core/sem_demo.c:8: static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER, demo_lock=PTHREAD_MUTEX_INITIALIZER;
+SEARCH c-core/sem_demo.c:13: static void *prepare(void *arg){(void)arg;result=42;sem_post(&ready);return NULL;}
+SEARCH c-core/shm_demo.c:10: int main(void){char path[]="/tmp/os-shm-XXXXXX";int fd=mkstemp(path),status;if(fd<0)return 1;close(fd);key_t key=ftok(path,65);if(key==(key_t)-1){unlink(path);return 1;}int id=shmget(key,sizeof(struct Shared),0600|IPC_CREAT|IPC_EXCL);if(id<0){unlink(path);return 1;}struct Shared *p=shmat(id,NULL,0);if(p==(void*)-1){shmctl(id,IPC_RMID,NULL);unlink(path);return 1;}if(sem_init(&p->ready,1,0)){shmdt(p);shmctl(id,IPC_RMID,NULL);unlink(path);return 1;}pid_t pid=fork();if(pid==0){p->words=4;sem_post(&p->ready);shmdt(p);_exit(0);}if(pid<0){sem_destroy(&p->ready);shmdt(p);shmctl(id,IPC_RMID,NULL);unlink(path);return 1;}int reader=shmget(key,sizeof(struct Shared),0600);if(reader!=id)return 1;sem_wait(&p->ready);printf("shared result words=%d parent=%d child=%d\n",p->words,getpid(),pid);waitpid(pid,&status,0);int ok=p->words==4&&WIFEXITED(status)&&WEXITSTATUS(status)==0;sem_destroy(&p->ready);shmdt(p);shmctl(id,IPC_RMID,NULL);unlink(path);return !ok;}
+SEARCH client/app.js:125:   const signature = JSON.stringify(data);
+SEARCH client/app.js:173:     const response = await fetch('/api/batches/release', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paceMs: Number($('pace').value) }) });
+SEARCH client/app.js:180:   const response = await fetch('/api/demos/' + name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+SEARCH client/app.js:191:     $('demo').textContent = JSON.stringify(result, null, 2);
+PROTECTED test/sample.txt sha256=2a856f8c3ec6b88bc82216524a70e68bd302751fab77df4f096b9ed692a52cb0 unchanged=true
+PROTECTED test/test.js sha256=5a1cfabc307b0384b8b6cac28115cbbaddce4eac97a0b9feef2194d854b1c3ff unchanged=true

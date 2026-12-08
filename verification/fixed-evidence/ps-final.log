@@ -1,0 +1,19 @@
+  PID  PPID STAT COMMAND
+    1     0 Ss   sleep infinity
+  261     1 Sl   npm start
+  272   261 S    sh -c node server/index.js
+  273   272 Sl   node server/index.js
+  285   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  287   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  295   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  301   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  304   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  308   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  316   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  318   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  325   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  338   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+  343   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+ 1073   273 Sl   /usr/local/bin/node /audit-src/server/index.js
+ 1416     0 Ssl  node verification/finalize.cjs
+ 1428  1416 R    ps -eo pid,ppid,stat,args

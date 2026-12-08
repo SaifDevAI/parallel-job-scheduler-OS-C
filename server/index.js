@@ -21,9 +21,12 @@ if (cluster.isPrimary) {
   cluster.on('exit', () => { if (!stopping) fork(); });
   app.use(express.json({ limit: '64kb' }));
   app.use(express.static(path.join(__dirname, '..', 'client')));
-  app.get('/api/jobs', (req, res) => {
-    res.json({ jobs: queue.jobs.map(queue.publicJob), workers: [...scheduler.workers.values()].map(s => ({ pid: s.worker.process.pid, ready: !!s.ready })),
-      workerCount, batch: scheduler.state(), quantum: scheduler.QUANTUM, history: scheduler.history, comparison: scheduler.comparison() });
+  app.get('/api/jobs', async (req, res, next) => {
+    try {
+      const comparison = await scheduler.comparison();
+      res.json({ jobs: queue.jobs.map(queue.publicJob), workers: [...scheduler.workers.values()].map(s => ({ pid: s.worker.process.pid, ready: !!s.ready })),
+      workerCount, batch: scheduler.state(), quantum: scheduler.QUANTUM, history: scheduler.history, comparison });
+    } catch (error) { next(error); }
   });
   app.post('/api/jobs', upload.single('file'), async (req, res, next) => {
     try {
@@ -60,8 +63,8 @@ if (cluster.isPrimary) {
       let value;
       if (req.params.name === 'mutex') value = await core.mutexDemo();
       else if (req.params.name === 'semaphore') value = { maxPrinters: await core.semaphoreDemo() };
-      else if (req.params.name === 'deadlock') value = core.detectDeadlock(req.body.alloc, req.body.request, req.body.total);
-      else if (req.params.name === 'schedule') value = core.schedule(req.body.jobs, req.body.algorithm, req.body.quantum || 2);
+      else if (req.params.name === 'deadlock') value = await core.detectDeadlock.async(req.body.alloc, req.body.request, req.body.total);
+      else if (req.params.name === 'schedule') value = await core.schedule.async(req.body.jobs, req.body.algorithm, req.body.quantum || 2);
       else return res.status(404).json({ error: 'Unknown demo' });
       res.json(value);
     } catch (error) { next(error); }

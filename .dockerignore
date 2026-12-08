@@ -9,3 +9,9 @@ c-core/sem_demo
 c-core/deadlock
 c-core/pipe_demo
 c-core/shm_demo
+
+verification/evidence
+verification/fixed-evidence
+RESUME_NOTES.md
+.env
+.env.*
