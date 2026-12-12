@@ -39,12 +39,19 @@ if (cluster.isPrimary) {
       if (!Number.isInteger(quality) || quality < 1 || quality > 100) throw new Error('Quality must be 1–100');
       const keyword = String(req.body.keyword || '').trim().toLowerCase();
       if (keyword && !/^[a-z0-9]+$/.test(keyword)) throw new Error('Keyword must be one ASCII word');
+      const rawEstimate = req.body.estimatedBurst;
+      const estimate = rawEstimate === undefined || String(rawEstimate).trim() === '' ? null : Number(rawEstimate);
+      if (estimate !== null && (!Number.isInteger(estimate) || estimate < 1 || estimate > 10000))
+        throw new Error('Estimated burst must be a whole number from 1 to 10000');
       // Prepare before publishing so invalid images never enter the job list.
       const draft = { type, path: req.file.path, chunks: [] };
       await prepare(draft);
       if (draft.chunks.length > 1000) throw new Error('Too many chunks');
       if (queue.jobs.length >= 256 || queue.jobs.reduce((sum, job) => sum + job.totalBurst, 0) + draft.chunks.length > 90000) throw new Error('Lab schedule capacity reached; restart to clear');
-      const job = queue.add(type, req.file, { quality, keyword });
+      const estimatedBurst = estimate === null ? draft.chunks.length : estimate;
+      if (queue.jobs.reduce((sum, job) => sum + job.estimatedBurst, 0) + estimatedBurst > 90000)
+        throw new Error('Estimated workload capacity reached; restart to clear');
+      const job = queue.add(type, req.file, { quality, keyword, estimatedBurst, estimateSource: estimate === null ? 'default' : 'manual' });
       job.chunks = draft.chunks; job.totalBurst = job.chunks.length;
       res.status(202).json(queue.publicJob(job));
     } catch (error) { if (req.file) await fs.promises.unlink(req.file.path).catch(() => {}); next(error); }
@@ -64,7 +71,7 @@ if (cluster.isPrimary) {
       if (req.params.name === 'mutex') value = await core.mutexDemo();
       else if (req.params.name === 'semaphore') value = { maxPrinters: await core.semaphoreDemo() };
       else if (req.params.name === 'deadlock') value = await core.detectDeadlock.async(req.body.alloc, req.body.request, req.body.total);
-      else if (req.params.name === 'schedule') value = await core.schedule.async(req.body.jobs, req.body.algorithm, req.body.quantum || 2);
+      else if (req.params.name === 'schedule') value = await core.schedule.async(req.body.jobs, req.body.algorithm, req.body.quantum === undefined ? 2 : req.body.quantum);
       else return res.status(404).json({ error: 'Unknown demo' });
       res.json(value);
     } catch (error) { next(error); }

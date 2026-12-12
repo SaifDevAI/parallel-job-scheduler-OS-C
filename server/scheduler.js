@@ -119,7 +119,7 @@ async function comparison() {
   if (!comparisonCache) {
     const jobs = queue.jobs.filter(job => job.batchId === currentBatch && job.status !== 'staged');
     if (!jobs.length) return {};
-    const input = jobs.map(job => ({ burst: job.totalBurst }));
+    const input = jobs.map(job => ({ burst: job.estimatedBurst, nonPreemptive: job.type === 'image' }));
     // The released workload never changes. Cache its three asynchronous comparisons.
     comparisonCache = Promise.all(['FCFS', 'SJF', 'RR'].map(async algorithm => {
       const table = await core.schedule.async(input, algorithm, QUANTUM);

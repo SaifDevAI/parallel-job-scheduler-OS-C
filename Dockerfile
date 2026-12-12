@@ -1,9 +1,9 @@
-FROM node:20-bookworm
+FROM node:24-bookworm
 WORKDIR /app
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 COPY . .
-RUN npm run test:c && npm run build && npm test
+RUN npm run test:c && npm run build -- --nodedir=/usr/local && npm test && npm run test:estimates
 ENV HOST=0.0.0.0
 EXPOSE 3000
 CMD ["npm", "start"]

@@ -1,5 +1,23 @@
 # Verification Report — Parallel Job Processing and Scheduling System
-Date: 2026-12-08
+
+## 2026-12-12 Docker recheck — PASS
+
+The current build passed on Debian Bookworm x86-64 with Node 24.24.0, npm 11.21.3 and GCC 12.2.0. The image used `npm ci` and compiled the native addon. A separate container rebuilt from the source archive and ran [the full recheck](verification/recheck.sh). See [selected output and SHA-256 hashes](verification/2026-12-12-results.txt) and [reproduction instructions](verification/README.md).
+
+| Finding | Change and observed result |
+|---|---|
+| Zero quantum accepted | The API defaults to 2 only when the field is absent. [HTTP checks](verification/quantum.cjs) confirmed HTTP 400 for zero and seven other invalid values. Omitted, 1 and 3 produced 3, 5 and 2 turns respectively for a burst of 5. |
+| Dependency advisories | Sharp 0.35.6 and node-gyp 13.2.0 are locked. Both the full and production-only npm audits reported zero known vulnerabilities on this run. Use Node 24.15+ within the 24.x series for the documented Linux setup. |
+| Unchecked pipe child wait | The parent retries EINTR and checks for failure before reading child status. The [linker wrapper](verification/pipe-wait.c) injected EINTR and verified a successful reap with four words. Injected ECHILD produced the expected diagnostic and exit 1 without a retry. |
+
+All seven C demos, three acceptance groups, two estimate groups, 13 runtime checks and six prior regression groups passed. The nine files under `test/` matched their pre-fix SHA-256 values, including the estimate suite being published with this update. All expected results were preserved. The scheduling load check returned HTTP 200 for 89,600 turns. Six dashboard requests took 5–26 ms. The final snapshot showed zero zombie processes and an empty System V shared-memory table.
+
+In the browser, 12 workers were ready. Four uploads of `test/sample.txt` with estimates 6, 2, 4 and 3 completed with one real chunk each. The FCFS, SJF and RR cards showed 6.50, 4.00 and 7.25. The locked counter reached 200, the printer maximum was 3 and the two deadlock examples returned [0, 1] and an empty list. The console showed no errors.
+
+## Historical verification from 2026-12-08
+
+The following evidence describes the earlier Node 20 build. The dependency findings in that run were addressed in the December 12 recheck.
+
 Build: npm install PASS | npm run build PASS | npm start PASS | npm test 3/3 reported groups PASS (exit 0)
 
 ## Scope and evidence
@@ -44,3 +62,6 @@ Both protected SHA-256 hashes match the baseline. No file under test/ was modifi
 
 ## Verdict
 PASS — all original acceptance groups, thirteen original runtime checks and six targeted regressions pass; the four previously failed application areas are fixed, with the synchronous lab-helper compatibility boundary explicitly documented.
+
+## Estimated burst extension
+The dashboard now accepts optional per-job estimated bursts for comparisons, independently of actual chunk dispatch. Images are non-preemptive even when their estimate exceeds the quantum. The original tests remain unchanged; the new Docker build also runs dedicated estimate regressions. See [extension verification](verification/ESTIMATED_BURST_CHECK.md) for the current model and browser results. The full audit above records the earlier baseline.

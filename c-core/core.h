@@ -16,6 +16,7 @@ void mutex_demo(int *unsafe, int *safe);
 int semaphore_demo(void);
 int detect(int n, int m, int a[MAX_JOBS][MAX_RES], int q[MAX_JOBS][MAX_RES], int *total, int *dead);
 int turn_size(int remaining, int quantum);
+int schedule_jobs(int n, const int *at, const int *bt, const int *non_preemptive, int algorithm, int quantum, int *order, int *wt, int *tat);
 int schedule_core(int n, const int *at, const int *bt, int algorithm, int quantum, int *order, int *wt, int *tat);
 #ifdef __cplusplus
 }

@@ -92,29 +92,29 @@ function renderComparisons(tables) {
     if (table) {
       const wrap = element('div', undefined, 'table-wrap'), t = element('table');
       const head = element('thead'), titles = element('tr');
-      for (const title of ['JOB', 'BURST', 'WAIT', 'TURNAROUND']) titles.append(element('th', title));
+      for (const title of ['JOB', 'EST. BURST', 'WAIT', 'TURNAROUND']) titles.append(element('th', title));
       head.append(titles); t.append(head); const body = element('tbody');
       for (const job of table.jobs) {
         const row = element('tr');
-        for (const value of ['J' + job.id, job.burst, job.waiting, job.turnaround]) row.append(element('td', value));
+        for (const value of ['J' + job.id + (job.nonPreemptive ? ' · NP' : ''), job.burst, job.waiting, job.turnaround]) row.append(element('td', value));
         body.append(row);
       }
       t.append(body); wrap.append(t); card.append(wrap);
     } else card.append(element('p', 'Release a batch to compare its schedules.', 'empty-comparison'));
-    if (table) card.append(element('div', table.order.slice(0, 24).map(id => 'J' + id).join(' → ') + (table.order.length > 24 ? ' …' : ''), 'algorithm-order'));
+    if (table) card.append(element('div', 'Model: ' + table.order.slice(0, 24).map(id => 'J' + id).join(' → ') + (table.order.length > 24 ? ' …' : ''), 'algorithm-order'));
     $('comparison').append(card);
   }
   let explanation = document.querySelector('#comparison-explanation');
   if (!explanation) { explanation = element('p', undefined, 'comparison-explanation'); explanation.id = 'comparison-explanation'; $('comparison').after(explanation); }
   const rows = tables.FCFS?.jobs;
-  if (!rows?.length) explanation.textContent = 'FCFS follows release order. SJF picks the shortest job first. RR rotates jobs after 2 chunks. Release a batch to compare the same workload.';
+  if (!rows?.length) explanation.textContent = 'FCFS follows release order. SJF picks the shortest job first. RR rotates text estimates after 2 time units; images are non-preemptive. Release a batch to compare estimates.';
   else {
     const sameBursts = rows.every(job => job.burst === rows[0].burst);
     const sameWaits = ['SJF', 'RR'].every(name => tables[name].jobs.every((job, i) => job.waiting === rows[i].waiting));
-    if (sameBursts && rows[0].burst <= 2) explanation.textContent = 'Why are these equal? All ' + rows.length + ' jobs have burst ' + rows[0].burst + '. SJF breaks equal-burst ties in release order, and every job finishes within RR’s 2-chunk quantum. All three therefore follow the same order.';
-    else if (sameWaits) explanation.textContent = 'These waiting times match for this workload. Shortest-job ordering and the 2-chunk quantum lead to the same completion order. Different algorithms do not guarantee different results for every input.';
-    else explanation.textContent = 'FCFS follows release order; SJF selects the smallest burst; RR returns unfinished jobs to the queue after 2 chunks. Waiting = turnaround − burst. These are logical chunk units, not measured milliseconds.';
-    explanation.append(element('small', 'Burst = number of text chunks; each non-preemptive image = 1 unit. Presentation delays are excluded. Try test/scheduling files in order 6, 2, 4, 3 to see the differences.'));
+    if (sameBursts && rows[0].burst <= 2) explanation.textContent = 'Why are these equal? All ' + rows.length + ' jobs have burst ' + rows[0].burst + '. SJF breaks equal-burst ties in release order, and every estimate fits within RR’s 2-unit quantum. All three therefore follow the same order.';
+    else if (sameWaits) explanation.textContent = 'These waiting times match for this workload. Their burst ordering, quantum and non-preemptive image rules produce the same waits. Different algorithms do not guarantee different results for every input.';
+    else explanation.textContent = 'FCFS follows release order; SJF selects the smallest burst; RR rotates estimated text workloads after 2 time units; images always finish their full estimate. Waiting = turnaround − estimated burst. These are simulated time units, not measured milliseconds.';
+    explanation.append(element('small', 'Enter a different estimated burst for each staged job to compare workloads. Blank estimates default to text chunk count or 1 for an image. NP marks a non-preemptive image. Presentation delays are excluded.'));
   }
 }
 async function refresh() {
@@ -138,7 +138,7 @@ async function refresh() {
     const row = element('tr', undefined, selected ? 'is-current' : '');
     const first = element('td'), file = element('div', undefined, 'job-file');
     const fileIcon = element('span', undefined, 'file-icon'); fileIcon.append(icon('file'));
-    const info = element('div', undefined, 'file-info'); info.append(element('strong', job.name), element('small', 'J' + job.id + ' · ' + (job.type === 'text' ? 'TXT' : 'IMAGE') + ' · BT ' + job.totalChunks));
+    const info = element('div', undefined, 'file-info'); info.append(element('strong', job.name), element('small', 'J' + job.id + ' · ' + (job.type === 'text' ? 'TXT' : 'IMAGE') + ' · Est BT ' + job.estimatedBurst + ' · ' + job.totalChunks + ' chunk' + (job.totalChunks === 1 ? '' : 's')));
     file.append(fileIcon, info); first.append(file); row.append(first);
     const reviewing = data.batch.currentTurn?.id === job.id && data.batch.currentTurn.phase === 'reviewing';
     const status = element('td'); status.append(element('span', job.error ? 'failed' : reviewing ? 'turn complete' : job.status, 'status-pill status-' + (job.error ? 'error' : job.status))); row.append(status);

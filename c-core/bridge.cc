@@ -5,7 +5,7 @@
 /* Thin C++ adapter: all counting and OS algorithms remain in C. */
 struct ScheduleInput {
     int n = 0, algorithm = 0, quantum = 2;
-    int at[MAX_JOBS] = {}, bt[MAX_JOBS] = {};
+    int at[MAX_JOBS] = {}, bt[MAX_JOBS] = {}, nonPreemptive[MAX_JOBS] = {};
 };
 struct ScheduleOutput {
     int count = 0, order[100000], wt[MAX_JOBS], tat[MAX_JOBS];
@@ -40,13 +40,18 @@ static ScheduleInput read_schedule(const Napi::CallbackInfo &info) {
         auto job = jobs.Get(i).As<Napi::Object>();
         input.at[i] = job.Has("arrival") ? integer(env, job.Get("arrival"), 0, 1000000) : 0;
         input.bt[i] = integer(env, job.Get("burst"), 1, 10000);
+        if (job.Has("nonPreemptive")) {
+            if (!job.Get("nonPreemptive").IsBoolean())
+                throw Napi::TypeError::New(env, "nonPreemptive must be boolean");
+            input.nonPreemptive[i] = job.Get("nonPreemptive").As<Napi::Boolean>().Value();
+        }
         sum += input.bt[i];
     }
     if (sum > 90000) throw Napi::RangeError::New(env, "Total burst limit is 90000");
     return input;
 }
 static int run_schedule(const ScheduleInput &input, ScheduleOutput &out) {
-    out.count = schedule_core(input.n, input.at, input.bt, input.algorithm,
+    out.count = schedule_jobs(input.n, input.at, input.bt, input.nonPreemptive, input.algorithm,
         input.quantum, out.order, out.wt, out.tat);
     return out.count < 0 ? -1 : 0;
 }
@@ -59,10 +64,11 @@ static Napi::Object schedule_result(Napi::Env env, const ScheduleInput &input, c
         auto row = Napi::Object::New(env);
         row.Set("id", i); row.Set("arrival", input.at[i]); row.Set("burst", input.bt[i]);
         row.Set("waiting", out.wt[i]); row.Set("turnaround", out.tat[i]);
+        if (input.nonPreemptive[i]) row.Set("nonPreemptive", true);
         rows.Set(i, row); sum += out.wt[i];
     }
     int first = input.bt[out.order[0]];
-    result.Set("firstTurn", input.algorithm == 2 ? turn_size(first, input.quantum) : first);
+    result.Set("firstTurn", input.algorithm == 2 && !input.nonPreemptive[out.order[0]] ? turn_size(first, input.quantum) : first);
     result.Set("order", sequence); result.Set("jobs", rows); result.Set("averageWT", sum / input.n);
     return result;
 }

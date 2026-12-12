@@ -7,15 +7,19 @@
     "build": "node-gyp rebuild",
     "test:c": "sh test/core.sh",
     "start": "node server/index.js",
-    "test": "node test/test.js"
+    "test": "node test/test.js",
+    "test:estimates": "node test/estimated-burst.js"
   },
   "dependencies": {
     "express": "^4.21.2",
     "multer": "^2.0.2",
-    "sharp": "^0.34.5",
-    "node-addon-api": "^8.5.0"
+    "node-addon-api": "^8.5.0",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
-    "node-gyp": "^11.5.0"
+    "node-gyp": "13.2.0"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   }
 }

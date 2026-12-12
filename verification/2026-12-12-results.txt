@@ -1,0 +1,53 @@
+v24.24.0
+11.21.3
+os-lab-jobs@1.0.0 /audit-src
++-- express@4.22.3
++-- multer@2.5.0
++-- node-addon-api@8.9.2
++-- node-gyp@13.2.0
+`-- sharp@0.35.6
+
+found 0 vulnerabilities
+PASS C counts, pool, mutex, semaphores, scheduling, deadlock, chunk boundaries
+PASS staging holds jobs, atomic release, paced turns, next-batch isolation, duplicate release guard
+PASS dashboard, API text counts, separate PIDs, image sizes/download, real RR, worker restart, invalid image
+Running os_core
+Running scheduler
+Running counter
+Running sem_demo
+Running deadlock
+Running pipe_demo
+pipe result words=4
+Running shm_demo
+ADDITIONAL CHECKS 13/13 PASS
+ANALYZE RETURNED: rc=0 words=2 created=1 joined=1
+PROTECTED test/sample.txt sha256=2a856f8c3ec6b88bc82216524a70e68bd302751fab77df4f096b9ed692a52cb0 unchanged=true
+PROTECTED test/test.js sha256=5a1cfabc307b0384b8b6cac28115cbbaddce4eac97a0b9feef2194d854b1c3ff unchanged=true
+PASS manual estimates 6/2/4/3: FCFS 6.50, SJF 4.00, RR 7.25; actual one-chunk dispatch unchanged
+PASS defaults, invalid estimates, workload budget, non-preemptive images and async/sync parity
+PARENT_READ_BEFORE_POST=0
+ANALYZE RETURNED: rc=0 words=2 created=1 joined=1
+FIXED REGRESSIONS 6/6 PASS
+PARENT_READ_BEFORE_POST=0
+{"scheduleStatus":200,"turns":89600,"dashboardLatenciesMs":[26,10,9,8,8,5],"totalElapsedMs":125}
+PASS quantum validation, omitted default and explicit valid values
+pipe result words=4
+waitpid: No child processes
+PASS interrupted and failed pipe waits
+found 0 vulnerabilities
+found 0 vulnerabilities
+ZOMBIE_COUNT=0
+ZOMBIE_COUNT=0
+
+------ Shared Memory Segments --------
+key        shmid      owner      perms      bytes      nattch     status
+
+a3f2f25f2ba515833ca55ea6e195e6b6ac2fab14867f4e0ef9e8b502ed4007b7  test/core.sh
+c38ae6049b1e77714ae418026ee02f75e59983192b0cf9dd96724b93f8f99e77  test/estimated-burst.js
+2a856f8c3ec6b88bc82216524a70e68bd302751fab77df4f096b9ed692a52cb0  test/sample.txt
+5a1cfabc307b0384b8b6cac28115cbbaddce4eac97a0b9feef2194d854b1c3ff  test/test.js
+3e4bc9ad7d7318cc775de1dab0b1a529e9f80092592897e88db761f12886bda4  test/scheduling/2-chunks.txt
+47a296dbda738c6202433aa1feebd5686ccb07b5ab2769bb6761a935213c471f  test/scheduling/3-chunks.txt
+bbe040b39f1b5a04d634c485934816be02e16ab64171e37674217c9a3b7c0398  test/scheduling/4-chunks.txt
+feea7f3cc62c98ff58431c9681d8f02e6651894cab75b200ec5c2a593577f6bc  test/scheduling/6-chunks.txt
+e552a916b072c2a4b1c48558e1f6b306df699d9f294c83a9af1aa5c47b84d561  test/scheduling/README.md

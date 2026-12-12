@@ -2,7 +2,13 @@
 
 Original tests in test/ and expected values are unchanged. Evidence before fixes is in evidence/; the fresh post-fix run is in fixed-evidence/. See ../VERIFICATION_REPORT.md for the conclusions.
 
-Run inside an isolated Linux Docker container with this source at /audit-src, an empty writable /evidence, Node 20, GCC/G++/Make/Python (the project Docker image provides these):
+For the current dependency set, build the project image using the Docker quick start. Then run the full recheck in a separate container. The audit starts its own servers and uses the Node headers in the image. It needs network access for npm advisory checks.
+
+```sh
+docker run --rm --init -e npm_package_config_node_gyp_nodedir=/usr/local os-lab-jobs sh -ec 'mkdir /audit-src && cp -a /app/. /audit-src/ && cd /audit-src && sh verification/recheck.sh'
+```
+
+The commands below reproduce the earlier OS audit from a Linux container with this source at /audit-src, an empty writable /evidence, and GCC/G++/Make/Python:
 
 ```sh
 cd /audit-src
